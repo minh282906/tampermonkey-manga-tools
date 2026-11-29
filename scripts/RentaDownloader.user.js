@@ -3,7 +3,7 @@
 // @namespace    https://github.com/minh282906/tampermonkey-manga-tools
 // @version      2.0.0
 // @icon         https://renta.papy.co.jp/favicon.ico
-// @description  Tải manga trên Renta! (renta.papy.co.jp & ebookrenta.com) - Chuẩn AES-256-GCM Zero Scramble & DRE Viewer.
+// @description  Tải manga trên Renta! (renta.papy.co.jp & ebookrenta.com).
 // @author       Afang & anonymous & AI
 // @match        https://renta.papy.co.jp/read/*
 // @match        https://renta.papy.co.jp/*

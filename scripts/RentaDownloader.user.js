@@ -1,13 +1,14 @@
 // ==UserScript==
 // @name         Renta! Universal Downloader
 // @namespace    https://github.com/minh282906/tampermonkey-manga-tools
-// @version      1.0.0
+// @version      2.0.0
 // @icon         https://renta.papy.co.jp/favicon.ico
-// @description  Tải manga trên Renta! DRE Viewer (dre-viewer.papy.co.jp).
+// @description  Tải manga trên Renta! (renta.papy.co.jp & ebookrenta.com) - Chuẩn AES-256-GCM Zero Scramble & DRE Viewer.
 // @author       Afang & anonymous & AI
-// @match        https://dre-viewer.papy.co.jp/sc/view_jsimg5/*
-// @match        https://*.papy.co.jp/*
+// @match        https://renta.papy.co.jp/read/*
 // @match        https://renta.papy.co.jp/*
+// @match        https://*.papy.co.jp/*
+// @match        https://dre-viewer.papy.co.jp/sc/view_jsimg5/*
 // @match        https://*.ebookrenta.com/*
 // @run-at       document-start
 // @grant        unsafeWindow
@@ -18,7 +19,7 @@
 // @connect      ebookrenta.com
 // @connect      *.ebookrenta.com
 //
-// --- TỰ ĐỘNG TẢI VÀ UPDATE PHIÊN BẢN
+// --- TỰ ĐỘNG TẢI VÀ UPDATE PHIÊN BẢN ---
 // @updateURL    https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/RentaDownloader.user.js
 // @downloadURL  https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/RentaDownloader.user.js
 //
@@ -36,9 +37,11 @@
    * CẤU HÌNH HỆ THỐNG
    * ========================================================================= */
   const CONFIG = {
-    PAGE_WAIT_TIMEOUT_MS: 45000,
-    POLL_INTERVAL_MS: 100,
-    JPEG_QUALITY: 1.0 // Chất lượng nếu xuất ảnh JPG
+    CONCURRENCY: 4,
+    POLL_INTERVAL_MS: 120,
+    MAX_POLL_RETRIES: 40,
+    PAGE_WAIT_TIMEOUT_MS: 30000,
+    JPEG_QUALITY: 1.0
   };
 
   const WIN = typeof unsafeWindow === "undefined" ? window : unsafeWindow;
@@ -50,18 +53,18 @@
   const state = {
     running: false,
     convertJpeg: localStorage.getItem("renta-dl:convert-jpeg") === '1',
-    chapterData: null,
+    runtimeData: null,
     ui: null,
     lastUrl: "",
     lastWorkId: ""
   };
 
   /* =========================================================================
-   * 1. GIAO DIỆN UNIVERSAL UI CHUẨN 2 TẦNG
+   * 1. GIAO DIỆN UNIVERSAL UI
    * ========================================================================= */
   function getUI() {
     if (state.ui) return state.ui;
-    const createUI = window.createMangaDownloaderUI || globalThis.createMangaDownloaderUI;
+    const createUI = window.createMangaDownloaderUI || globalThis.createMangaDownloaderUI || WIN.createMangaDownloaderUI;
 
     if (typeof createUI === "function" && DOC.body) {
       const isEnglish = WIN.location.hostname.includes("ebookrenta.com");
@@ -86,7 +89,7 @@
       };
 
       state.ui = createUI(uiConfig);
-      state.ui.setBusy(true); 
+      state.ui.setBusy(true);
 
       if (state.ui?.panel) {
         const titleEl = state.ui.panel.querySelector('[style*="font: 800 13px"], [style*="font:800 13px"]');
@@ -102,10 +105,47 @@
   }
 
   /* =========================================================================
-   * 2. BỘ HỖ TRỢ XỬ LÝ URL & TIÊU ĐỀ
+   * 2. XỬ LÝ URL, WORK ID & ĐẶT TÊN FILE (TÊN TRUYỆN - TÊN CHAP / SỐ TẬP)
    * ========================================================================= */
+  function isMangaReader() {
+    const pathname = WIN.location.pathname || "";
+    const isBaseReaderUrl = pathname.includes('/read/') ||
+                            pathname.includes('/sc/view_jsimg5/') ||
+                            WIN.location.href.includes("view_jsimg5");
+    if (!isBaseReaderUrl) return false;
+
+    // 1. Chặn tuyệt đối nhánh Phim / Short Drama (Video Player)
+    const isVideoDrama = Boolean(
+      WIN.v_prdId ||
+      DOC.getElementById('player-wrap') ||
+      DOC.querySelector('script[src*="/movie/"], link[href*="/movie/"]')
+    );
+    if (isVideoDrama) return false;
+
+    // 2. Chặn tuyệt đối nhánh Tiểu thuyết chữ (Novel Reflow)
+    const isNovelReflow = Boolean(
+      WIN.CDN_DATA_URL ||
+      DOC.getElementById('reader-root') ||
+      DOC.querySelector('script[src*="bundle.js"]')
+    );
+    if (isNovelReflow) return false;
+
+    // 3. Nhận diện Manga / Comic Reader
+    const isComicViewer = Boolean(
+      pathname.includes('/sc/view_jsimg5/') ||
+      WIN.url_base ||
+      WIN.cnts_type === 2 ||
+      WIN.arChara ||
+      DOC.getElementById('viewer') ||
+      DOC.getElementById('viewWrap') ||
+      DOC.querySelector('script[src*="/comic/"], link[href*="/comic/"]')
+    );
+
+    return isComicViewer;
+  }
+
   function isViewerUrl() {
-    return /\/sc\/view_jsimg5\//.test(WIN.location.pathname) || WIN.location.href.includes("view_jsimg5");
+    return isMangaReader();
   }
 
   function cleanString(str) {
@@ -113,7 +153,6 @@
     return str
       .replace(/[\r\n\t]+/g, ' ')
       .replace(/\s{2,}/g, ' ')
-      .replace(/【[^】]*】/g, '')
       .replace(/[\\/*?:"<>|]/g, '')
       .trim();
   }
@@ -121,6 +160,11 @@
   function getWorkId() {
     try {
       if (WIN.prd_ser) return String(WIN.prd_ser).trim();
+      if (WIN.prd_id) return String(WIN.prd_id).trim();
+      const sp = new URLSearchParams(WIN.location.search);
+      const ser = sp.get('ser');
+      if (ser) return ser.trim();
+
       const match = WIN.location.href.match(/[\/=]([A-Za-z0-9_-]{6,16})(?:[&#?]|$)/);
       if (match) return match[1];
     } catch (e) {}
@@ -131,49 +175,227 @@
     try {
       let raw = "";
       if (WIN.prdName) raw = String(WIN.prdName);
+      if (!raw) raw = DOC.title || "";
       if (!raw) {
         const titleEl = DOC.querySelector('h1, .title, [class*="titleText"], .p-header__title');
         if (titleEl) raw = titleEl.textContent.trim();
       }
-      if (!raw) raw = DOC.title || "";
 
-      raw = raw.replace(/\s*[-|｜]\s*(?:Renta!|コミック|電子書籍|レンタル).*/i, '').trim();
-      raw = raw.replace(/【[^】]*】/g, '').trim();
+      // 1. Loại bỏ các hậu tố thương hiệu / sàn
+      raw = raw.replace(/\s*[-|｜]\s*(?:Renta!|コミック|電子書籍|レンタル|Renta).*/i, '').trim();
+      raw = raw.replace(/【[^】]*無料[^】]*】/g, '').trim();
       raw = raw.replace(/^公式\s*[-－_]?\s*/i, '').trim();
 
+      // 2. Tách: [Tên Truyện] - [Tên Chap / Số Tập]
+      // TH a: Ngoặc phân chương ở đầu: 【第6話】Tên truyện
+      const prefixMatch = raw.match(/^【(第?\s*[0-9０-９]+(?:\.[0-9０-９]+)?\s*(?:話|巻|章|節)?|#[0-9０-９]+)】\s*(.*)$/);
+      if (prefixMatch) {
+        const ep = prefixMatch[1].trim();
+        const series = prefixMatch[2].trim();
+        return cleanString(`${series} - ${ep}`) || `Renta_${getWorkId()}`;
+      }
+
+      // TH b: Phân chương hoặc số tập Tankoubon ở đuôi: （1） hoặc (1) hoặc 1巻 hoặc 1
+      const suffixMatch = raw.match(/^(.*?)(?:[\s\u3000]*)(?:[（\(]([0-9０-９]+)[）\)]|[\s\u3000]+(【?第?\s*[0-9０-９]+(?:\.[0-9０-９]+)?\s*(?:話|巻|章|節)?】?|#[0-9０-９]+|No\.[0-9０-９]+|[0-9０-９]+))$/);
+      if (suffixMatch) {
+        const series = suffixMatch[1].trim();
+        const ep = (suffixMatch[2] || suffixMatch[3] || "").replace(/[【】]/g, '').trim();
+        return cleanString(`${series} - ${ep}`) || `Renta_${getWorkId()}`;
+      }
+
       return cleanString(raw) || `Renta_${getWorkId()}`;
-    } catch (e) {}
+    } catch (e) {
+      console.error("[renta-dl] Error getting clean title:", e);
+    }
 
     return `Renta_${getWorkId()}`;
   }
 
   /* =========================================================================
-   * 3. BẮT TAY RUNTIME DRE VIEWER TRONG RAM & PRELOAD TĂNG TỐC
+   * 3. BẮT TAY RUNTIME (AES-256-GCM METADATA HOẶC LEGACY DRE VIEWER)
    * ========================================================================= */
-  function isRuntimeReady() {
-    return Boolean(
+  function getViewerMetadata() {
+    let eKey = WIN.eKey || "";
+    let urlBase = WIN.url_base || "";
+    let maxPage = Number(WIN.max_page) || 0;
+    let prdSer = WIN.prd_ser ? String(WIN.prd_ser) : "";
+    let prdId = WIN.prd_id ? String(WIN.prd_id) : "";
+
+    // Dự phòng quét trực tiếp các thẻ <script> nội tuyến nếu biến chưa kịp gán ra window
+    if (!eKey || !urlBase || !maxPage) {
+      const scripts = DOC.querySelectorAll('script:not([src])');
+      for (const s of scripts) {
+        const text = s.textContent || "";
+        if (!eKey) {
+          const mKey = text.match(/(?:const|var|let)\s+eKey\s*=\s*["']([a-f0-9]{64})["']/i);
+          if (mKey) eKey = mKey[1];
+        }
+        if (!urlBase) {
+          const mUrl = text.match(/(?:var|let|const)\s+url_base\s*=\s*["']([^"']+)["']/i);
+          if (mUrl) urlBase = mUrl[1].replace(/\\\//g, '/');
+        }
+        if (!maxPage) {
+          const mMax = text.match(/(?:var|let|const)\s+max_page\s*=\s*(?:parseInt\()?\s*(\d+)/i);
+          if (mMax) maxPage = parseInt(mMax[1], 10);
+        }
+        if (!prdSer) {
+          const mSer = text.match(/(?:var|let|const)\s+prd_ser\s*=\s*["']?(\d+)["']?/i);
+          if (mSer) prdSer = mSer[1];
+        }
+        if (!prdId) {
+          const mPrd = text.match(/(?:var|let|const)\s+prd_id\s*=\s*["']([^"']+)["']/i);
+          if (mPrd) prdId = mPrd[1];
+        }
+      }
+    }
+
+    if (urlBase) urlBase = urlBase.replace(/\\\//g, '/');
+
+    return { eKey, urlBase, maxPage, prdSer, prdId };
+  }
+
+  function detectRuntimeMode() {
+    const meta = getViewerMetadata();
+    if (meta.eKey && meta.urlBase && meta.maxPage > 0) {
+      return {
+        mode: 'AES_GCM',
+        maxPage: meta.maxPage,
+        meta: meta
+      };
+    }
+
+    if (
       typeof WIN.getImageData === 'function' &&
       WIN.arChara &&
       typeof WIN.arChara === 'object' &&
       Number.isInteger(Number(WIN.max_page)) &&
       Number(WIN.max_page) > 0
+    ) {
+      return {
+        mode: 'LEGACY_DRE',
+        maxPage: Number(WIN.max_page),
+        split: Number(WIN.imageSplit) || 7
+      };
+    }
+
+    return null;
+  }
+
+  async function waitForViewerRuntime(retries = CONFIG.MAX_POLL_RETRIES) {
+    for (let i = 0; i < retries; i++) {
+      const runtime = detectRuntimeMode();
+      if (runtime) return runtime;
+      await sleep(CONFIG.POLL_INTERVAL_MS);
+    }
+    throw new Error("Không tìm thấy Runtime của Renta Viewer.");
+  }
+
+  /* =========================================================================
+   * 4. MẬT MÃ AES-256-GCM & GIẢI MÃ NHỊ PHÂN TRONG RAM
+   * ========================================================================= */
+  function hexToBytes(hex) {
+    const bytes = new Uint8Array(hex.length / 2);
+    for (let i = 0; i < bytes.length; i++) {
+      bytes[i] = parseInt(hex.substr(i * 2, 2), 16);
+    }
+    return bytes;
+  }
+
+  async function importAesGcmKey(eKeyHex) {
+    const keyBytes = hexToBytes(eKeyHex);
+    return await crypto.subtle.importKey(
+      "raw",
+      keyBytes,
+      { name: "AES-GCM" },
+      false,
+      ["decrypt"]
     );
   }
 
-  async function waitForViewerRuntime(timeoutMs = 40000) {
-    const start = Date.now();
-    while (Date.now() - start < timeoutMs) {
-      if (isRuntimeReady()) {
-        return {
-          maxPage: Number(WIN.max_page),
-          split: Number(WIN.imageSplit) || 7
-        };
+  async function fetchBin(url) {
+    // 1. Ưu tiên fetch nội tại với credentials đính kèm CloudFront Signed Cookies
+    try {
+      const resp = await fetch(url, { method: "GET", credentials: "include" });
+      if (resp.ok) {
+        return new Uint8Array(await resp.arrayBuffer());
       }
-      await sleep(CONFIG.POLL_INTERVAL_MS);
+    } catch (e) {}
+
+    // 2. Dự phòng qua MangaUtils GM_xmlhttpRequest
+    const Utils = WIN.MangaUtils || globalThis.MangaUtils;
+    if (Utils?.fetchBuffer) {
+      const buf = await Utils.fetchBuffer(url);
+      return new Uint8Array(buf);
     }
-    throw new Error("Không tìm thấy Runtime của Papy DRE Viewer.");
+
+    throw new Error(`Lỗi tải dữ liệu: ${url}`);
   }
 
+  async function decryptPageBin(bin, cryptoKey) {
+    const iv = bin.slice(0, 12);
+    const tag = bin.slice(12, 28);
+    const cipher = bin.slice(28);
+
+    const encrypted = new Uint8Array(cipher.length + tag.length);
+    encrypted.set(cipher, 0);
+    encrypted.set(tag, cipher.length);
+
+    const plain = await crypto.subtle.decrypt(
+      {
+        name: "AES-GCM",
+        iv: iv,
+        tagLength: 128
+      },
+      cryptoKey,
+      encrypted
+    );
+
+    return new Uint8Array(plain);
+  }
+
+  async function downloadAndDecryptAesPage(pageNo, urlBase, cryptoKey) {
+    const padded = String(pageNo).padStart(4, "0");
+    const url = `${urlBase}${padded}.bin`;
+    const bin = await fetchBin(url);
+    const plain = await decryptPageBin(bin, cryptoKey);
+
+    return {
+      pageNo,
+      fileName: `${pageNo}.jpg`,
+      data: plain
+    };
+  }
+
+  /* =========================================================================
+   * 5. BỘ ĐIỀU PHỐI TẢI SONG SONG
+   * ========================================================================= */
+  async function runParallel(tasks, concurrency, onProgress) {
+    const results = new Array(tasks.length);
+    let currentIndex = 0;
+    let completed = 0;
+
+    const workers = Array(Math.min(concurrency, tasks.length)).fill(0).map(async () => {
+      while (currentIndex < tasks.length) {
+        const idx = currentIndex++;
+        try {
+          results[idx] = await tasks[idx]();
+        } catch (err) {
+          console.error(`[renta-dl] Error page ${idx + 1}:`, err);
+          results[idx] = null;
+        } finally {
+          completed++;
+          if (onProgress) onProgress(completed, tasks.length);
+        }
+      }
+    });
+
+    await Promise.all(workers);
+    return results;
+  }
+
+  /* =========================================================================
+   * 6. HỖ TRỢ NGƯỢC LEGACY PAPY DRE VIEWER (CANVAS 7x7 SCRAMBLE)
+   * ========================================================================= */
   function isImageElementLoaded(img) {
     if (!img || typeof img !== 'object') return false;
     const w = Number(img.naturalWidth || img.width || 0);
@@ -181,10 +403,10 @@
     return Boolean(img.complete && w > 0 && h > 0);
   }
 
-  function isPageImagesReady(pageNo) {
+  function isLegacyPageReady(pageNo) {
     const chara = WIN.arChara?.[pageNo];
     const split = Number(WIN.imageSplit) || 7;
-    const totalTiles = split * split; // 49 mảnh
+    const totalTiles = split * split;
 
     if (!chara?.comp || !Array.isArray(chara.img) || !Array.isArray(chara.didx)) return false;
     if (chara.img.length < totalTiles || chara.didx.length < totalTiles) return false;
@@ -193,40 +415,22 @@
       if (!isImageElementLoaded(chara.img[i])) return false;
       if (!Array.isArray(chara.didx[i]) || chara.didx[i].length < 2) return false;
     }
-
     return true;
   }
 
-  function preloadUpcomingPages(currentPage, maxPage) {
-    const limit = Math.min(maxPage, currentPage + 3);
-    for (let p = currentPage + 1; p <= limit; p++) {
-      if (!WIN.arChara?.[p] && typeof WIN.getImageData === 'function') {
-        try { WIN.getImageData(p); } catch(e) {}
-      }
-    }
-  }
-
-  async function ensurePageData(pageNo, timeoutMs = CONFIG.PAGE_WAIT_TIMEOUT_MS) {
+  async function ensureLegacyPageData(pageNo, timeoutMs = CONFIG.PAGE_WAIT_TIMEOUT_MS) {
     const total = Number(WIN.max_page) || 1;
-    if (pageNo < 1 || pageNo > total) throw new Error(`Số trang không hợp lệ: ${pageNo}`);
+    if (pageNo < 1 || pageNo > total) throw new Error(`Trang không hợp lệ: ${pageNo}`);
 
     for (let attempt = 0; attempt < 2; attempt++) {
-      if (!isPageImagesReady(pageNo)) {
-        try {
-          WIN.getImageData(pageNo);
-        } catch (err) {
-          throw new Error(`Lỗi gọi nạp trang ${pageNo}: ${err?.message || err}`);
-        }
+      if (!isLegacyPageReady(pageNo)) {
+        try { WIN.getImageData(pageNo); } catch (e) {}
       }
-
       const start = Date.now();
       while (Date.now() - start < timeoutMs) {
-        if (isPageImagesReady(pageNo)) {
-          return WIN.arChara[pageNo];
-        }
+        if (isLegacyPageReady(pageNo)) return WIN.arChara[pageNo];
         await sleep(CONFIG.POLL_INTERVAL_MS);
       }
-
       if (attempt === 0) {
         try {
           delete WIN.arChara?.[pageNo];
@@ -234,27 +438,21 @@
         } catch (e) {}
       }
     }
-
-    throw new Error(`Timeout khi chờ viewer giải mã trang ${pageNo}.`);
+    throw new Error(`Timeout chờ giải mã trang ${pageNo}`);
   }
 
-  /* =========================================================================
-   * 4. TÁI TẠO MA TRẬN 49 MẢNH (7x7) TRÊN CANVAS (PIXEL-PERFECT POINT SAMPLING)
-   * ========================================================================= */
-  function renderRentaCanvas(pageNo) {
+  function renderLegacyCanvas(pageNo) {
     const chara = WIN.arChara?.[pageNo];
     if (!chara?.comp) throw new Error(`Dữ liệu trang ${pageNo} chưa hoàn tất.`);
 
     const split = Number(WIN.imageSplit) || 7;
-    const totalTiles = split * split; // 49 mảnh
+    const totalTiles = split * split;
     const tileSample = chara.img[0];
-
     const tileW = Number(tileSample.naturalWidth || tileSample.width || 0);
     const tileH = Number(tileSample.naturalHeight || tileSample.height || 0);
 
     const diffW = chara.diff?.wImg || null;
     const diffH = chara.diff?.hImg || null;
-
     const diffWVal = Number(diffW?.naturalWidth || diffW?.width || 0);
     const diffHVal = Number(diffH?.naturalHeight || diffH?.height || 0);
 
@@ -264,14 +462,9 @@
     const canvas = DOC.createElement('canvas');
     canvas.width = canvasW;
     canvas.height = canvasH;
-
     const ctx = canvas.getContext('2d', { alpha: false });
     ctx.imageSmoothingEnabled = false;
-    ctx.mozImageSmoothingEnabled = false;
-    ctx.webkitImageSmoothingEnabled = false;
-    ctx.msImageSmoothingEnabled = false;
 
-    // 1. Vẽ 2 dải đệm biên (nếu có)
     if (diffWVal > 0 || diffHVal > 0) {
       if (diffWVal > 0 && diffHVal === 0) {
         ctx.drawImage(diffW, 0, 0, diffWVal, canvasH, 0, 0, diffWVal, canvasH);
@@ -285,24 +478,18 @@
       }
     }
 
-    // 2. Ráp 49 mảnh ô vuông theo mảng tọa độ didx trong RAM
     for (let i = 0; i < totalTiles; i++) {
       const tileImg = chara.img[i];
-      const pos = chara.didx[i]; // [cột, dòng]
+      const pos = chara.didx[i];
       const dx = Number(pos[0]) * tileW + diffWVal;
       const dy = Number(pos[1]) * tileH + diffHVal;
-
-      ctx.drawImage(
-        tileImg,
-        0, 0, tileW, tileH,
-        dx, dy, tileW, tileH
-      );
+      ctx.drawImage(tileImg, 0, 0, tileW, tileH, dx, dy, tileW, tileH);
     }
 
     return canvas;
   }
 
-  async function processPageBlob(canvas, forceJpg) {
+  async function processLegacyBlob(canvas, forceJpg) {
     const mimeType = forceJpg ? 'image/jpeg' : 'image/png';
     const ext = forceJpg ? 'jpg' : 'png';
     const quality = forceJpg ? CONFIG.JPEG_QUALITY : undefined;
@@ -310,7 +497,7 @@
     const blob = await new Promise((resolve, reject) => {
       canvas.toBlob(b => {
         if (b && b.size > 0) resolve(b);
-        else reject(new Error("Lỗi xuất Blob từ Canvas."));
+        else reject(new Error("Lỗi xuất Blob từ Canvas"));
       }, mimeType, quality);
     });
 
@@ -324,7 +511,7 @@
   }
 
   /* =========================================================================
-   * 5. TIẾN TRÌNH TẢI CHÍNH (3 luồng trong RAM)
+   * 7. TIẾN TRÌNH TẢI CHÍNH
    * ========================================================================= */
   async function startDownload() {
     if (state.running) return;
@@ -340,34 +527,73 @@
       const totalPages = runtime.maxPage;
       if (!totalPages || totalPages <= 0) throw new Error("Viewer chưa sẵn sàng hoặc không có trang.");
 
-      const forceJpg = Boolean(state.convertJpeg);
-      const ZipClass = window.PureZipWriter || globalThis.PureZipWriter;
+      const ZipClass = window.PureZipWriter || globalThis.PureZipWriter || WIN.PureZipWriter;
       const zip = new ZipClass();
 
-      // Đính kèm file txt định danh tác phẩm vào thư mục gốc ZIP
+      // Đính kèm file txt định danh tác phẩm vào gốc ZIP
       const workId = getWorkId();
       zip.addFile(`${workId}.txt`, new Uint8Array(0));
 
       if (ui) ui.updateProgress({ completed: 0, total: totalPages, status: "Đang tải..." });
 
-      for (let pageNo = 1; pageNo <= totalPages; pageNo++) {
-        preloadUpcomingPages(pageNo, totalPages);
+      // NHÁNH 1: Engine mới AES-256-GCM Zero Scramble
+      if (runtime.mode === 'AES_GCM') {
+        const meta = runtime.meta;
+        const cryptoKey = await importAesGcmKey(meta.eKey);
 
-        await ensurePageData(pageNo);
-        const canvas = renderRentaCanvas(pageNo);
-        const output = await processPageBlob(canvas, forceJpg);
-
-        zip.addFile(`${pageNo}.${output.ext}`, output.data);
-
-        if (ui) {
-          ui.updateProgress({
-            completed: pageNo,
-            total: totalPages,
-            status: "Đang tải..."
+        const tasks = [];
+        for (let p = 1; p <= totalPages; p++) {
+          const pageNo = p;
+          tasks.push(async () => {
+            return await downloadAndDecryptAesPage(pageNo, meta.urlBase, cryptoKey);
           });
         }
 
-        await sleep(20);
+        const results = await runParallel(tasks, CONFIG.CONCURRENCY, (completed, total) => {
+          if (ui) {
+            ui.updateProgress({
+              completed,
+              total,
+              status: "Đang tải..."
+            });
+          }
+        });
+
+        for (let i = 0; i < results.length; i++) {
+          const res = results[i];
+          if (!res || !res.data) {
+            throw new Error(`Lỗi tải hoặc giải mã trang ${i + 1}`);
+          }
+          zip.addFile(res.fileName, res.data);
+        }
+      }
+      // NHÁNH 2: Legacy DRE Viewer Canvas 7x7 Scramble
+      else {
+        const forceJpg = Boolean(state.convertJpeg);
+        for (let pageNo = 1; pageNo <= totalPages; pageNo++) {
+          // Preload các trang kế tiếp
+          const limit = Math.min(totalPages, pageNo + 3);
+          for (let p = pageNo + 1; p <= limit; p++) {
+            if (!WIN.arChara?.[p] && typeof WIN.getImageData === 'function') {
+              try { WIN.getImageData(p); } catch (e) {}
+            }
+          }
+
+          await ensureLegacyPageData(pageNo);
+          const canvas = renderLegacyCanvas(pageNo);
+          const output = await processLegacyBlob(canvas, forceJpg);
+
+          zip.addFile(`${pageNo}.${output.ext}`, output.data);
+
+          if (ui) {
+            ui.updateProgress({
+              completed: pageNo,
+              total: totalPages,
+              status: "Đang tải..."
+            });
+          }
+          await sleep(20);
+        }
       }
 
       if (ui) ui.updateProgress({ completed: totalPages, total: totalPages, status: "Đang đóng gói file ZIP..." });
@@ -389,7 +615,7 @@
   }
 
   /* =========================================================================
-   * 6. KHỞI CHẠY VÀ THEO DÕI SPA ROUTE
+   * 8. KHỞI CHẠY VÀ THEO DÕI SPA ROUTE
    * ========================================================================= */
   async function boot() {
     while (!DOC.body) await sleep(20);
@@ -407,40 +633,22 @@
     }
 
     try {
-      let runtime = null;
-      let retries = 0;
-
-      while (retries < 30) {
-        if (isRuntimeReady()) {
-          runtime = {
-            maxPage: Number(WIN.max_page),
-            split: Number(WIN.imageSplit) || 7
-          };
-          break;
-        }
-        await sleep(150);
-        retries++;
-      }
-
-      if (!runtime || runtime.maxPage <= 0) {
-        throw new Error("Không thể kết nối Runtime Papy DRE.");
-      }
-
-      state.chapterData = runtime;
-      await sleep(120);
+      const runtime = await waitForViewerRuntime();
+      state.runtimeData = runtime;
 
       if (ui) {
         ui.updateProgress({
           completed: 0,
           total: runtime.maxPage,
-          status: "Sẵn sàng."
+          status: "Sẵn sàng.",
+          format: runtime.mode === 'AES_GCM' ? "JPG" : undefined
         });
         ui.setBusy(false);
       }
     } catch (err) {
       console.error("[renta-dl] Boot error:", err);
-      if (ui) {
-        ui.updateProgress({ status: "Lỗi: " + (err?.message || "Không thể tải trang.") });
+      if (ui?.panel) {
+        ui.panel.style.display = "none";
       }
     }
   }
@@ -448,23 +656,22 @@
   const watchRoute = window.initRouteWatcher || globalThis.initRouteWatcher;
   if (typeof watchRoute === "function") {
     watchRoute((newUrl) => {
-
       if (!isViewerUrl()) {
         const ui = getUI();
         if (ui?.panel) ui.panel.style.display = "none";
-        state.chapterData = null;
+        state.runtimeData = null;
         state.lastWorkId = "";
         state.lastUrl = "";
         state.running = false;
         return;
       }
-      const currentWorkId = getWorkId();
 
-      if (state.lastWorkId && state.lastWorkId === currentWorkId) return;
+      const currentWorkId = getWorkId();
+      if (state.lastWorkId && state.lastWorkId === currentWorkId && state.lastUrl === newUrl) return;
 
       state.lastUrl = newUrl;
       state.lastWorkId = currentWorkId;
-      state.chapterData = null;
+      state.runtimeData = null;
       state.running = false;
 
       const ui = getUI();
@@ -475,5 +682,6 @@
       boot();
     });
   }
+
   boot();
 })();

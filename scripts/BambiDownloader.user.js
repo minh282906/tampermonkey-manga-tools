@@ -54,6 +54,9 @@
     convertJpeg: localStorage.getItem("bambi-dl:convert-jpeg") === '1',
     chapterData: null,
     capturedApiData: null,
+    magaPokeClientId: "",
+    pendingViewerEpId: null,
+    pendingViewerAt: 0,
     ui: null,
     currentAdapter: null,
     lastUrl: "",
@@ -61,24 +64,83 @@
     bootGeneration: 0
   };
 
+  const SHARED = (WIN.__bambiBridge = WIN.__bambiBridge || {
+    apiByEp: {},
+    fallbackPromises: {}
+  });
+
+  function getMagaPokeClientId() {
+    if (state.magaPokeClientId) return state.magaPokeClientId;
+    try {
+      const uid = WIN.__NUXT__?.pinia?.account?.account?.user_id;
+      if (uid) return String(uid);
+      const cached = sessionStorage.getItem('bambi_mp_cid');
+      if (cached) return cached;
+    } catch (e) {}
+    return '0';
+  }
+
+  function isApiCacheFresh(parsed) {
+    const pages = parsed?.page_list || parsed?.pages || parsed?.data?.page_list;
+    if (!Array.isArray(pages) || pages.length === 0) return false;
+    const expMatch = String(pages[0] || '').match(/[?&]Expires=(\d+)/i);
+    if (expMatch && Number(expMatch[1]) < Math.floor(Date.now() / 1000) + 60) {
+      return false;
+    }
+    return true;
+  }
+
   /* =========================================================================
    * 1. SINGLE-FLIGHT HOOK ĐÓN GÓI TIN CHUNG CHO CẢ 3 TRANG (/web/episode/viewer)
    * ========================================================================= */
+  const ORIG_FETCH = typeof WIN.fetch === 'function' ? WIN.fetch.bind(WIN) : null;
+
   function installFetchHook() {
     const origFetch = WIN.fetch;
     if (!origFetch || origFetch.__bambi_hooked) return;
 
     const hookedFetch = async function(...args) {
-      const response = await origFetch.apply(this, args);
-      try {
-        const rawTarget = args[0];
-        const url = typeof rawTarget === 'string'
-          ? rawTarget
-          : (rawTarget?.url || rawTarget?.href || (rawTarget instanceof URL ? rawTarget.href : String(rawTarget || '')));
-        if (url.includes('/web/episode/viewer')) {
-          const epMatch = url.match(/[?&]episode_id=(\d+)/);
-          const reqEpId = (epMatch ? epMatch[1] : null) || state.currentAdapter?.getEpisodeId() || resolveSiteAdapter()?.getEpisodeId();
+      const rawTarget = args[0];
+      const url = typeof rawTarget === 'string'
+        ? rawTarget
+        : (rawTarget?.url || rawTarget?.href || (rawTarget instanceof URL ? rawTarget.href : String(rawTarget || '')));
 
+      // Ghi nhận x-manga-client-id thực tế (kể cả khi user đã đăng nhập) từ header request của web
+      try {
+        const hdrs = args[1]?.headers || rawTarget?.headers;
+        if (hdrs) {
+          const cid = typeof hdrs.get === 'function'
+            ? hdrs.get('x-manga-client-id')
+            : (hdrs['x-manga-client-id'] ?? hdrs['X-Manga-Client-Id']);
+          if (cid !== undefined && cid !== null && String(cid) !== '') {
+            state.magaPokeClientId = String(cid);
+            try { sessionStorage.setItem('bambi_mp_cid', state.magaPokeClientId); } catch(e) {}
+          }
+        }
+      } catch (e) {}
+
+      const isViewerReq = url.includes('/web/episode/viewer');
+      let reqEpId = null;
+      if (isViewerReq) {
+        const epMatch = url.match(/[?&]episode_id=(\d+)/);
+        reqEpId = (epMatch ? epMatch[1] : null) || state.currentAdapter?.getEpisodeId() || resolveSiteAdapter()?.getEpisodeId();
+        if (reqEpId) {
+          state.pendingViewerEpId = String(reqEpId);
+          state.pendingViewerAt = Date.now();
+        }
+      }
+
+      let response;
+      try {
+        response = await origFetch.apply(this, args);
+      } finally {
+        if (isViewerReq && reqEpId && state.pendingViewerEpId === String(reqEpId)) {
+          state.pendingViewerEpId = null;
+        }
+      }
+
+      try {
+        if (isViewerReq) {
           const clone = response.clone();
           clone.json().then(data => {
             // Nếu phát hiện máy chủ trả về mã lỗi 3106
@@ -92,6 +154,7 @@
             if (data && Array.isArray(rawPages) && rawPages.length > 0) {
               if (reqEpId) {
                 data.episode_id = String(reqEpId);
+                SHARED.apiByEp[String(reqEpId)] = data;
                 try { sessionStorage.setItem(`bambi_dl_cache_${reqEpId}`, JSON.stringify(data)); } catch(e) {}
                 try { localStorage.setItem(`bambi_dl_cache_${reqEpId}`, JSON.stringify(data)); } catch(e) {}
               }
@@ -174,7 +237,6 @@
     },
 
     fetchApiFallback: async (episodeId, Utils) => {
-      const keys = ['episode_id'].sort();
       const kHash = await sha256Hex('episode_id');
       const vHash = await sha512Hex(String(episodeId));
       const part1 = await sha256Hex(`${kHash}_${vHash}`);
@@ -183,12 +245,22 @@
       const hash = await sha512Hex(`${part1}${empty256}_${empty512}`);
 
       const apiUrl = `https://se-api.pocket.shonenmagazine.com/web/episode/viewer?episode_id=${episodeId}`;
-      const buf = await Utils.fetchBuffer(apiUrl, {
+      const headers = {
         'Accept': 'application/json',
         'X-Manga-Hash': hash,
         'X-Manga-Is-Crawler': 'false',
-        'X-Manga-Platform': '3'
-      });
+        'X-Manga-Platform': '3',
+        'X-Manga-Client-Id': getMagaPokeClientId()
+      };
+
+      if (ORIG_FETCH) {
+        try {
+          const res = await ORIG_FETCH(apiUrl, { method: 'GET', credentials: 'include', headers });
+          if (res.ok) return await res.json();
+        } catch (e) {}
+      }
+
+      const buf = await Utils.fetchBuffer(apiUrl, headers);
       return JSON.parse(new TextDecoder().decode(buf));
     },
 
@@ -359,16 +431,26 @@
    * 5. ĐỒNG BỘ DANH MỤC TRANG & GIẢI MÃ TẬP TRUNG QUA BAMBITOOLS
    * ========================================================================= */
   let syncPromise = null;
+  let syncEpId = null;
   async function syncChapterData() {
-    if (syncPromise) return syncPromise;
-    syncPromise = (async () => {
+    const adapter = state.currentAdapter || resolveSiteAdapter();
+    const curEpId = adapter?.getEpisodeId();
+    if (syncPromise && syncEpId && String(syncEpId) === String(curEpId)) {
+      return syncPromise;
+    }
+    syncEpId = curEpId || null;
+    const p = (async () => {
       try {
         await _syncChapterDataInternal();
       } finally {
-        syncPromise = null;
+        if (syncPromise === p) {
+          syncPromise = null;
+          syncEpId = null;
+        }
       }
     })();
-    return syncPromise;
+    syncPromise = p;
+    return p;
   }
 
   async function _syncChapterDataInternal() {
@@ -387,16 +469,25 @@
     let apiData = state.capturedApiData;
 
     // =========================================================================
-    // 1. [CỨU TINH F5 - 0ms]: Đọc ngay từ sessionStorage nếu vừa bấm F5 tải lại trang
+    // 1. [CỨU TINH F5 - 0ms]: Kiểm tra bộ nhớ dùng chung (Inspector/Downloader) & cache
     // =========================================================================
+    if (!apiData) {
+      const sharedCached = SHARED.apiByEp[String(currentEpId)];
+      if (isApiCacheFresh(sharedCached)) {
+        apiData = sharedCached;
+        state.capturedApiData = sharedCached;
+      }
+    }
+
     if (!apiData) {
       try {
         const rawCached = sessionStorage.getItem(`bambi_dl_cache_${currentEpId}`) || localStorage.getItem(`bambi_dl_cache_${currentEpId}`);
         if (rawCached) {
           const parsed = JSON.parse(rawCached);
-          if (parsed?.page_list || parsed?.pages || parsed?.data?.page_list) {
+          if (isApiCacheFresh(parsed)) {
             apiData = parsed;
             state.capturedApiData = parsed;
+            SHARED.apiByEp[String(currentEpId)] = parsed;
           }
         }
       } catch(e) {}
@@ -404,29 +495,48 @@
 
     // =========================================================================
     // 2. CHỜ GÓI TIN TỰ NHIÊN CỦA WEB:
-    // - MagaPoke & Ciao Plus: Chờ tối đa 1800ms cho web, nếu web chưa gọi thì kích hoạt
-    //   ngay Fallback chữ ký số cực nhanh (~250ms), giúp UI sẵn sàng chỉ sau ~2s!
+    // - MagaPoke & Ciao Plus: Chờ tối đa 2200ms (kéo dài thêm nếu request của web đang in-flight để tránh 3106).
     // - KManga: Chờ tối đa 4500ms để web viewer qua VPN kịp phản hồi an toàn, tránh WAF/3106.
     // =========================================================================
     if (!apiData) {
-      const maxWait = (adapter.id === "kmanga") ? 4500 : 1800;
+      const baseWait = (adapter.id === "kmanga") ? 4500 : 2200;
       const startWait = Date.now();
-      while (Date.now() - startWait < maxWait) {
-        apiData = state.capturedApiData;
-        if (apiData && String(apiData.episode_id) === String(currentEpId)) break;
+      while (true) {
+        if (adapter.getEpisodeId() !== currentEpId) return; // Đã chuyển sang tập khác
+        apiData = state.capturedApiData || SHARED.apiByEp[String(currentEpId)];
+        if (apiData && String(apiData.episode_id) === String(currentEpId)) {
+          state.capturedApiData = apiData;
+          break;
+        }
+
+        const elapsed = Date.now() - startWait;
+        const isWebInFlight = state.pendingViewerEpId === String(currentEpId) && (Date.now() - state.pendingViewerAt < 5000);
+        if (elapsed >= baseWait && !isWebInFlight) break;
+        if (elapsed >= 6000) break;
         await sleep(100);
       }
 
-      // KÍCH HOẠT FALLBACK NẾU HẾT THỜI GIAN CHỜ MÀ WEB CHƯA GỌI
+      if (adapter.getEpisodeId() !== currentEpId) return;
+
+      // KÍCH HOẠT FALLBACK QUA SHARED MUTEX (CHỐNG ĐỤNG ĐỘ 3106 VỚI INSPECTOR)
       if (!apiData || String(apiData.episode_id) !== String(currentEpId)) {
         const Utils = window.MangaUtils || globalThis.MangaUtils;
+        const epKey = String(currentEpId);
         try {
-          apiData = await adapter.fetchApiFallback(currentEpId, Utils);
-          if (apiData) {
-            apiData.episode_id = String(currentEpId);
-            state.capturedApiData = apiData;
+          if (!SHARED.fallbackPromises[epKey]) {
+            SHARED.fallbackPromises[epKey] = adapter.fetchApiFallback(currentEpId, Utils).finally(() => {
+              delete SHARED.fallbackPromises[epKey];
+            });
           }
-        } catch (e) {}
+          apiData = await SHARED.fallbackPromises[epKey];
+          if (apiData && isApiCacheFresh(apiData)) {
+            apiData.episode_id = epKey;
+            state.capturedApiData = apiData;
+            SHARED.apiByEp[epKey] = apiData;
+          }
+        } catch (e) {
+          console.warn('[bambi-dl] Fallback error:', e);
+        }
       }
     }
 
@@ -591,6 +701,17 @@
    * 7. KHỞI CHẠY VÀ THEO DÕI SPA ROUTE
    * ========================================================================= */
   async function boot() {
+    // Khóa ngay ID/URL trước khi chờ DOC.body để chặn RouteWatcher bắn trùng trong lúc Nuxt hydration
+    const preAdapter = resolveSiteAdapter();
+    if (preAdapter) {
+      state.currentAdapter = preAdapter;
+      const preEpId = preAdapter.getEpisodeId();
+      if (preEpId && !preEpId.includes("episode")) {
+        state.lastEpisodeId = preEpId;
+        state.lastUrl = WIN.location.href;
+      }
+    }
+
     while (!DOC.body) await sleep(20);
 
     const adapter = resolveSiteAdapter();

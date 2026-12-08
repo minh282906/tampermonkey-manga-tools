@@ -26,35 +26,100 @@
   if (WIN.top !== WIN.self) return;
 
   let capturedApi = null;
+  let magaPokeClientId = "";
+  let pendingViewerEpId = null;
+  let pendingViewerAt = 0;
+  let bootGeneration = 0;
+  let activeBootEpId = "";
+  let lastUrl = location.href;
+  let lastEpId = "";
+
+  const SHARED = (WIN.__bambiBridge = WIN.__bambiBridge || {
+    apiByEp: {},
+    fallbackPromises: {}
+  });
+
+  function getMagaPokeClientId() {
+    if (magaPokeClientId) return magaPokeClientId;
+    try {
+      const uid = WIN.__NUXT__?.pinia?.account?.account?.user_id;
+      if (uid) return String(uid);
+      const cached = sessionStorage.getItem('bambi_mp_cid');
+      if (cached) return cached;
+    } catch (e) {}
+    return '0';
+  }
+
+  function isApiCacheFresh(parsed) {
+    const pages = parsed?.page_list || parsed?.pages || parsed?.data?.page_list;
+    if (!Array.isArray(pages) || pages.length === 0) return false;
+    const expMatch = String(pages[0] || '').match(/[?&]Expires=(\d+)/i);
+    if (expMatch && Number(expMatch[1]) < Math.floor(Date.now() / 1000) + 60) {
+      return false;
+    }
+    return true;
+  }
 
   /* =========================================================================
    * 1. HOOK THUẦN TÚY NHƯ KODANSHA-INSPECTOR GỐC (0% XUNG ĐỘT MẠNG)
    * ========================================================================= */
-  const origFetch = WIN.fetch;
-  if (typeof origFetch === 'function') {
-    WIN.fetch = async function(...args) {
-      const res = await origFetch.apply(this, args);
+  const origFetch = typeof WIN.fetch === 'function' ? WIN.fetch.bind(WIN) : null;
+  if (origFetch && !WIN.fetch.__bambi_insp_hooked) {
+    const hookedFetch = async function(...args) {
+      const rawTarget = args[0];
+      const u = typeof rawTarget === 'string'
+        ? rawTarget
+        : (rawTarget?.url || rawTarget?.href || (rawTarget instanceof URL ? rawTarget.href : String(rawTarget || '')));
+
       try {
-        const rawTarget = args[0];
-        const u = typeof rawTarget === 'string'
-          ? rawTarget
-          : (rawTarget?.url || rawTarget?.href || (rawTarget instanceof URL ? rawTarget.href : String(rawTarget || '')));
-        if (u.includes('/web/episode/viewer')) {
-          const epMatch = u.match(/[?&]episode_id=(\d+)/);
+        const hdrs = args[1]?.headers || rawTarget?.headers;
+        if (hdrs) {
+          const cid = typeof hdrs.get === 'function'
+            ? hdrs.get('x-manga-client-id')
+            : (hdrs['x-manga-client-id'] ?? hdrs['X-Manga-Client-Id']);
+          if (cid !== undefined && cid !== null && String(cid) !== '') {
+            magaPokeClientId = String(cid);
+            try { sessionStorage.setItem('bambi_mp_cid', magaPokeClientId); } catch (e) {}
+          }
+        }
+      } catch (e) {}
+
+      const isViewerReq = u.includes('/web/episode/viewer');
+      const epMatch = isViewerReq ? u.match(/[?&]episode_id=(\d+)/) : null;
+      const reqEpId = epMatch ? epMatch[1] : (isViewerReq ? getSiteInfo()?.epId : '');
+      if (isViewerReq && reqEpId) {
+        pendingViewerEpId = String(reqEpId);
+        pendingViewerAt = Date.now();
+      }
+
+      let res;
+      try {
+        res = await origFetch.apply(this, args);
+      } finally {
+        if (isViewerReq && reqEpId && pendingViewerEpId === String(reqEpId)) {
+          pendingViewerEpId = null;
+        }
+      }
+
+      try {
+        if (isViewerReq) {
           res.clone().json().then(d => {
             if (d?.page_list || d?.pages || d?.data?.page_list) {
-              const targetId = String(d.episode_id || (epMatch ? epMatch[1] : '') || '');
+              const targetId = String(d.episode_id || reqEpId || '');
               if (targetId) {
                 d.episode_id = targetId;
+                SHARED.apiByEp[targetId] = d;
                 // Lưu vào cache theo đúng ID để F5 có ngay tại 0ms
                 try { sessionStorage.setItem(`bambi_insp_cache_${targetId}`, JSON.stringify(d)); } catch(e) {}
                 try { localStorage.setItem(`bambi_insp_cache_${targetId}`, JSON.stringify(d)); } catch(e) {}
               }
               capturedApi = d;
-              // Tự động vẽ lại Inspector ngay khi gói tin tập mới về (tránh bị mất UI khi chuyển chap SPA)
+              // Chỉ gọi boot() nếu hiện tại chưa có boot() đang đợi đúng tập này hoặc chưa dựng UI
               const curSite = getSiteInfo();
               if (curSite?.epId && (!targetId || targetId === String(curSite.epId))) {
-                boot();
+                if (activeBootEpId !== String(curSite.epId) && !DOC.getElementById('manga-inspector-root')) {
+                  boot();
+                }
               }
             }
           }).catch(() => {});
@@ -62,6 +127,8 @@
       } catch (e) {}
       return res;
     };
+    hookedFetch.__bambi_insp_hooked = true;
+    WIN.fetch = hookedFetch;
   }
 
   /* =========================================================================
@@ -111,12 +178,20 @@
         const empty512 = await sha512Hex('');
         const hash = await sha512Hex(`${part1}${empty256}_${empty512}`);
         const apiUrl = `https://se-api.pocket.shonenmagazine.com/web/episode/viewer?episode_id=${site.epId}`;
-        const buf = await Utils.fetchBuffer(apiUrl, {
+        const headers = {
           'Accept': 'application/json',
           'X-Manga-Hash': hash,
           'X-Manga-Is-Crawler': 'false',
-          'X-Manga-Platform': '3'
-        });
+          'X-Manga-Platform': '3',
+          'X-Manga-Client-Id': getMagaPokeClientId()
+        };
+        if (origFetch) {
+          try {
+            const res = await origFetch(apiUrl, { method: 'GET', credentials: 'include', headers });
+            if (res.ok) return await res.json();
+          } catch (e) {}
+        }
+        const buf = await Utils.fetchBuffer(apiUrl, headers);
         return JSON.parse(new TextDecoder().decode(buf));
       }
     } catch (e) {
@@ -188,129 +263,151 @@
    * 4. HÀM BOOT: ĐỢI ĐÚNG GÓI TIN CỦA TẬP ĐANG MỞ (FIX DỨT ĐIỂM CHẬM 1 NHỊP)
    * ========================================================================= */
   async function boot() {
-    while (!DOC.body) await sleep(50);
-    const site = getSiteInfo();
+    const preSite = getSiteInfo();
+    if (preSite?.epId) {
+      lastEpId = preSite.epId;
+      lastUrl = location.href;
+    }
 
+    const currentToken = ++bootGeneration;
+
+    while (!DOC.body) await sleep(50);
+    if (currentToken !== bootGeneration) return;
+
+    const site = getSiteInfo();
     DOC.getElementById('manga-inspector-root')?.remove();
 
-    if (!site || !site.epId) return;
-
-    let apiData = null;
-
-    // 1. Kiểm tra RAM: Nếu capturedApi trùng đúng tập hiện tại
-    if (capturedApi && String(capturedApi.episode_id || '') === String(site.epId)) {
-      apiData = capturedApi;
+    if (!site || !site.epId) {
+      activeBootEpId = "";
+      return;
     }
 
-    // 2. [CỨU TINH F5 - 0ms]: Đọc ngay từ sessionStorage hoặc localStorage nếu vừa nạp lại
-    if (!apiData) {
-      try {
-        const rawCached = sessionStorage.getItem(`bambi_insp_cache_${site.epId}`) || localStorage.getItem(`bambi_insp_cache_${site.epId}`);
-        if (rawCached) {
-          const parsed = JSON.parse(rawCached);
-          if (parsed?.page_list || parsed?.pages || parsed?.data?.page_list) {
-            apiData = parsed;
-            capturedApi = parsed;
-          }
-        }
-      } catch(e) {}
-    }
+    lastEpId = site.epId;
+    lastUrl = location.href;
+    activeBootEpId = String(site.epId);
 
-    // 3. Nếu chuyển sang tập mới chưa có cache: Đợi gói tin tự nhiên của web (1800ms cho Ciao/MagaPoke, 4500ms cho KManga)
-    if (!apiData) {
-      const maxTicks = site.isKManga ? 45 : 18;
-      for (let i = 0; i < maxTicks; i++) {
-        if (capturedApi && String(capturedApi.episode_id || '') === String(site.epId)) {
-          apiData = capturedApi;
-          break;
-        }
-        await sleep(100);
-      }
-    }
+    try {
+      let apiData = null;
 
-    // 4. [TỰ CỨU KHI WEB KHÔNG TỰ GỌI]: Kích hoạt Fallback ký chữ ký số
-    if (!apiData || String(apiData.episode_id || '') !== String(site.epId)) {
-      apiData = await fetchBambiInspectorFallback(site);
-      if (apiData) {
-        apiData.episode_id = String(site.epId);
+      // 1. Kiểm tra RAM / Shared Bridge: Nếu trùng đúng tập hiện tại
+      if (capturedApi && String(capturedApi.episode_id || '') === String(site.epId)) {
+        apiData = capturedApi;
+      } else if (isApiCacheFresh(SHARED.apiByEp[String(site.epId)])) {
+        apiData = SHARED.apiByEp[String(site.epId)];
         capturedApi = apiData;
       }
-    }
 
-    const rawPages = apiData?.page_list || apiData?.pages || apiData?.data?.page_list || [];
-    if (!rawPages.length) return;
-
-    const Tools = WIN.BambiTools || window.BambiTools;
-    const mangaId = Number(apiData.title_id || apiData.mangaId || 0);
-    const rawSeed = apiData.scramble_seed || apiData.seed || "";
-    let finalSeed = 0;
-
-    if (site.isCiao) {
-      finalSeed = Number(rawSeed) >>> 0;
-    } else {
-      const charset = site.isKManga
-        ? (mangaId % 2 === 0 ? Tools.CHARSETS.KMANGA_EVEN : Tools.CHARSETS.KMANGA_ODD)
-        : (mangaId % 2 === 0 ? Tools.CHARSETS.MAGAPOKE_EVEN : Tools.CHARSETS.MAGAPOKE_ODD);
-      finalSeed = Tools.parseCharsetSeed(rawSeed, charset, mangaId, site.epId);
-    }
-
-    let ver = 2;
-    if (site.isKManga) {
-      ver = 1; // KManga luôn luôn chạy Ver 1
-    } else if (site.isCiao) {
-      ver = (Number(apiData?.scramble_ver) === 1) ? 1 : 2; // Ciao Plus linh hoạt theo server
-    } else {
-      ver = 2; // MagaPoke luôn luôn chạy Ver 2
-    }
-
-    const createUI = window.createInspectorUI || globalThis.createInspectorUI;
-    createUI({
-      title: site.title,
-      totalPages: rawPages.length,
-      onPreview: async (pNo, onSuccess, onError) => {
-        const imgUrl = rawPages[pNo - 1];
-        if (!imgUrl) return onError("Trang không tồn tại!");
+      // 2. [CỨU TINH F5 - 0ms]: Đọc ngay từ sessionStorage hoặc localStorage nếu URL còn hạn
+      if (!apiData) {
         try {
-          const Utils = WIN.MangaUtils || window.MangaUtils;
-          const rawBuf = await Utils.fetchBuffer(imgUrl);
-          const ext = Utils.detectExt(rawBuf);
-          const mime = Utils.detectMimeType(rawBuf);
-          const img = await Utils.loadImage(rawBuf, mime);
-          const res = descrambleBambiInspector(img, finalSeed, ver);
+          const rawCached = sessionStorage.getItem(`bambi_insp_cache_${site.epId}`) || localStorage.getItem(`bambi_insp_cache_${site.epId}`);
+          if (rawCached) {
+            const parsed = JSON.parse(rawCached);
+            if (isApiCacheFresh(parsed)) {
+              apiData = parsed;
+              capturedApi = parsed;
+              SHARED.apiByEp[String(site.epId)] = parsed;
+            }
+          }
+        } catch(e) {}
+      }
 
-          onSuccess({ ...res, rawExt: ext.toUpperCase(), rawBuf }, pNo);
-        } catch (e) { onError(e?.message || String(e)); }
-      },
-      onDownload: async (pageArray, fmt, quality, statusText, btn) => {
-        btn.disabled = true;
-        try {
-          const Utils = WIN.MangaUtils || window.MangaUtils;
-          const mimeType = fmt === 'png' ? 'image/png' : (fmt === 'webp' ? 'image/webp' : 'image/jpeg');
+      // 3. Nếu chuyển sang tập mới chưa có cache: Đợi gói tin tự nhiên của web (2900ms lệch nhịp sau Downloader, 5000ms cho KManga)
+      if (!apiData) {
+        const baseWait = site.isKManga ? 5000 : 2900;
+        const startWait = Date.now();
+        while (true) {
+          if (currentToken !== bootGeneration) return;
+          if (capturedApi && String(capturedApi.episode_id || '') === String(site.epId)) {
+            apiData = capturedApi;
+            break;
+          }
+          if (isApiCacheFresh(SHARED.apiByEp[String(site.epId)])) {
+            apiData = SHARED.apiByEp[String(site.epId)];
+            capturedApi = apiData;
+            break;
+          }
+          const elapsed = Date.now() - startWait;
+          const isWebInFlight = pendingViewerEpId === String(site.epId) && (Date.now() - pendingViewerAt < 5000);
+          if (elapsed >= baseWait && !isWebInFlight) break;
+          if (elapsed >= 6500) break;
+          await sleep(100);
+        }
+      }
 
-          if (pageArray.length === 1) {
-            const pNo = pageArray[0];
-            const imgUrl = rawPages[pNo - 1];
+      if (currentToken !== bootGeneration) return;
+
+      // 4. [TỰ CỨU KHI WEB KHÔNG TỰ GỌI]: Dùng Shared Mutex tránh bắn đè 3106 với Downloader
+      if (!apiData || String(apiData.episode_id || '') !== String(site.epId)) {
+        const epKey = String(site.epId);
+        if (!SHARED.fallbackPromises[epKey]) {
+          SHARED.fallbackPromises[epKey] = fetchBambiInspectorFallback(site).finally(() => {
+            delete SHARED.fallbackPromises[epKey];
+          });
+        }
+        apiData = await SHARED.fallbackPromises[epKey];
+        if (currentToken !== bootGeneration) return;
+        if (apiData && isApiCacheFresh(apiData)) {
+          apiData.episode_id = epKey;
+          capturedApi = apiData;
+          SHARED.apiByEp[epKey] = apiData;
+          try { sessionStorage.setItem(`bambi_insp_cache_${epKey}`, JSON.stringify(apiData)); } catch(e) {}
+          try { localStorage.setItem(`bambi_insp_cache_${epKey}`, JSON.stringify(apiData)); } catch(e) {}
+        }
+      }
+
+      const rawPages = apiData?.page_list || apiData?.pages || apiData?.data?.page_list || [];
+      if (!rawPages.length) return;
+
+      const Tools = WIN.BambiTools || window.BambiTools;
+      const mangaId = Number(apiData.title_id || apiData.mangaId || 0);
+      const rawSeed = apiData.scramble_seed || apiData.seed || "";
+      let finalSeed = 0;
+
+      if (site.isCiao) {
+        finalSeed = Number(rawSeed) >>> 0;
+      } else {
+        const charset = site.isKManga
+          ? (mangaId % 2 === 0 ? Tools.CHARSETS.KMANGA_EVEN : Tools.CHARSETS.KMANGA_ODD)
+          : (mangaId % 2 === 0 ? Tools.CHARSETS.MAGAPOKE_EVEN : Tools.CHARSETS.MAGAPOKE_ODD);
+        finalSeed = Tools.parseCharsetSeed(rawSeed, charset, mangaId, site.epId);
+      }
+
+      let ver = 2;
+      if (site.isKManga) {
+        ver = 1; // KManga luôn luôn chạy Ver 1
+      } else if (site.isCiao) {
+        ver = (Number(apiData?.scramble_ver) === 1) ? 1 : 2; // Ciao Plus linh hoạt theo server
+      } else {
+        ver = 2; // MagaPoke luôn luôn chạy Ver 2
+      }
+
+      const createUI = window.createInspectorUI || globalThis.createInspectorUI;
+      createUI({
+        title: site.title,
+        totalPages: rawPages.length,
+        onPreview: async (pNo, onSuccess, onError) => {
+          const imgUrl = rawPages[pNo - 1];
+          if (!imgUrl) return onError("Trang không tồn tại!");
+          try {
+            const Utils = WIN.MangaUtils || window.MangaUtils;
             const rawBuf = await Utils.fetchBuffer(imgUrl);
             const ext = Utils.detectExt(rawBuf);
             const mime = Utils.detectMimeType(rawBuf);
             const img = await Utils.loadImage(rawBuf, mime);
             const res = descrambleBambiInspector(img, finalSeed, ver);
 
-            const a1 = DOC.createElement('a'); a1.href = URL.createObjectURL(new Blob([rawBuf], { type: mime }));
-            a1.download = `Bambi_Trang_${pNo}_raw.${ext}`; a1.click();
+            onSuccess({ ...res, rawExt: ext.toUpperCase(), rawBuf }, pNo);
+          } catch (e) { onError(e?.message || String(e)); }
+        },
+        onDownload: async (pageArray, fmt, quality, statusText, btn) => {
+          btn.disabled = true;
+          try {
+            const Utils = WIN.MangaUtils || window.MangaUtils;
+            const mimeType = fmt === 'png' ? 'image/png' : (fmt === 'webp' ? 'image/webp' : 'image/jpeg');
 
-            const a2 = DOC.createElement('a');
-            a2.href = URL.createObjectURL(await new Promise(r => res.sharpCanvas.toBlob(r, mimeType, quality)));
-            a2.download = `Bambi_Trang_${pNo}_decoded.${fmt}`; a2.click();
-
-            statusText.textContent = `✅ Đã tải xong 2 bản trang ${pNo}!`;
-          } else {
-            const ZipClass = window.PureZipWriter || globalThis.PureZipWriter;
-            const zip = new ZipClass();
-
-            for (let i = 0; i < pageArray.length; i++) {
-              const pNo = pageArray[i];
-              statusText.textContent = `Đang giải mã: ${i + 1}/${pageArray.length} (Trang ${pNo})...`;
+            if (pageArray.length === 1) {
+              const pNo = pageArray[0];
               const imgUrl = rawPages[pNo - 1];
               const rawBuf = await Utils.fetchBuffer(imgUrl);
               const ext = Utils.detectExt(rawBuf);
@@ -318,30 +415,55 @@
               const img = await Utils.loadImage(rawBuf, mime);
               const res = descrambleBambiInspector(img, finalSeed, ver);
 
-              const sharpBlob = await new Promise(r => res.sharpCanvas.toBlob(r, mimeType, quality));
-              zip.addFile(`1_raw/${pNo}.${ext}`, new Uint8Array(rawBuf));
-              zip.addFile(`2_decoded/${pNo}.${fmt}`, new Uint8Array(await sharpBlob.arrayBuffer()));
-            }
+              const a1 = DOC.createElement('a'); a1.href = URL.createObjectURL(new Blob([rawBuf], { type: mime }));
+              a1.download = `Bambi_Trang_${pNo}_raw.${ext}`; a1.click();
 
-            statusText.textContent = `Đang đóng gói file ZIP...`;
-            await sleep(60);
-            zip.download(`Bambi_Compare_${site.id}_${pageArray[0]}-${pageArray[pageArray.length - 1]}.zip`);
-            statusText.textContent = `✅ Đã xuất xong file ZIP đối chiếu!`;
+              const a2 = DOC.createElement('a');
+              a2.href = URL.createObjectURL(await new Promise(r => res.sharpCanvas.toBlob(r, mimeType, quality)));
+              a2.download = `Bambi_Trang_${pNo}_decoded.${fmt}`; a2.click();
+
+              statusText.textContent = `✅ Đã tải xong 2 bản trang ${pNo}!`;
+            } else {
+              const ZipClass = window.PureZipWriter || globalThis.PureZipWriter;
+              const zip = new ZipClass();
+
+              for (let i = 0; i < pageArray.length; i++) {
+                const pNo = pageArray[i];
+                statusText.textContent = `Đang giải mã: ${i + 1}/${pageArray.length} (Trang ${pNo})...`;
+                const imgUrl = rawPages[pNo - 1];
+                const rawBuf = await Utils.fetchBuffer(imgUrl);
+                const ext = Utils.detectExt(rawBuf);
+                const mime = Utils.detectMimeType(rawBuf);
+                const img = await Utils.loadImage(rawBuf, mime);
+                const res = descrambleBambiInspector(img, finalSeed, ver);
+
+                const sharpBlob = await new Promise(r => res.sharpCanvas.toBlob(r, mimeType, quality));
+                zip.addFile(`1_raw/${pNo}.${ext}`, new Uint8Array(rawBuf));
+                zip.addFile(`2_decoded/${pNo}.${fmt}`, new Uint8Array(await sharpBlob.arrayBuffer()));
+              }
+
+              statusText.textContent = `Đang đóng gói file ZIP...`;
+              await sleep(60);
+              zip.download(`Bambi_Compare_${site.id}_${pageArray[0]}-${pageArray[pageArray.length - 1]}.zip`);
+              statusText.textContent = `✅ Đã xuất xong file ZIP đối chiếu!`;
+            }
+          } catch (e) {
+            statusText.textContent = `❌ ${e?.message || String(e)}`;
+          } finally {
+            btn.disabled = false;
           }
-        } catch (e) {
-          statusText.textContent = `❌ ${e?.message || String(e)}`;
-        } finally {
-          btn.disabled = false;
         }
+      });
+    } finally {
+      if (currentToken === bootGeneration) {
+        activeBootEpId = "";
       }
-    });
+    }
   }
 
   /* =========================================================================
    * 5. THEO DÕI ĐỔI URL (SPA) TỨC THÌ
    * ========================================================================= */
-  let lastUrl = location.href;
-  let lastEpId = "";
   const checkRoute = () => {
     const site = getSiteInfo();
     const curEpId = site?.epId || "";

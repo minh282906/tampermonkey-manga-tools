@@ -345,7 +345,7 @@
     const ext = Utils.detectExt(decryptedBuffer);
 
     return {
-        fileName: `${pageItem.pageNo}.${ext}`,
+        fileName: `${String(pageItem.pageNo).padStart(3, '0')}.${ext}`,
         data: decryptedBytes
       };
   }

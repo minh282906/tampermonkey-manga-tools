@@ -1629,7 +1629,7 @@
     canvas.height = 0;
 
     return {
-      fileName: `${pageNo}.${outExt}`,
+      fileName: `${String(pageNo).padStart(3, '0')}.${outExt}`,
       data: new Uint8Array(await blob.arrayBuffer())
     };
   }
@@ -1762,7 +1762,7 @@
               if (isBwTrial) {
                 return {
                   pageNo: pageObj.pageNo,
-                  fileName: `${pageObj.pageNo}.${realExt}`,
+                  fileName: `${String(pageObj.pageNo).padStart(3, '0')}.${realExt}`,
                   data: uint8,
                   rawData: uint8,
                   rawExt: realExt,
@@ -1774,7 +1774,7 @@
                 if (useJpeg) {
                   return {
                     pageNo: pageObj.pageNo,
-                    fileName: `${pageObj.pageNo}.${realExt}`,
+                    fileName: `${String(pageObj.pageNo).padStart(3, '0')}.${realExt}`,
                     data: uint8,
                     rawData: uint8,
                     rawExt: realExt,
@@ -1829,7 +1829,7 @@
             if (!isBwTrial && res.pageNo === 1 && res.isScrambled === false && res.rawData) {
               const coverExt = res.rawExt || 'jpg';
               if (!res.fileName.endsWith(`.${coverExt}`)) {
-                zip.addFile(`1.${coverExt}`, res.rawData);
+                zip.addFile(`001.${coverExt}`, res.rawData);
               }
             }
           }
@@ -1870,12 +1870,12 @@
           const renderResult = await navigateToPage(workerIframe, pageObj.index);
           const capture = await renderCanvasToBlob(workerIframe, pageObj, renderResult, useJpeg);
 
-          zip.addFile(`${i + 1}.${capture.ext}`, capture.cleanData);
+          zip.addFile(`${String(i + 1).padStart(3, '0')}.${capture.ext}`, capture.cleanData);
 
           if (capture.isScrambled === false && capture.rawData) {
             const rawExt = Utils.detectExt(capture.rawData.buffer) || 'jpg';
             if (capture.ext !== rawExt) {
-              zip.addFile(`${i + 1}.${rawExt}`, capture.rawData);
+              zip.addFile(`${String(i + 1).padStart(3, '0')}.${rawExt}`, capture.rawData);
             }
           }
 

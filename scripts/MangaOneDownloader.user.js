@@ -249,7 +249,7 @@
     const ext = Utils.detectExt(buffer);
 
     return {
-      fileName: `${pageItem.pageNo}.${ext}`,
+      fileName: `${String(pageItem.pageNo).padStart(3, '0')}.${ext}`,
       data: uint8
     };
   }

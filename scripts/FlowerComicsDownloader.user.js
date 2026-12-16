@@ -231,7 +231,7 @@
     // Trang truyện chính: 1.webp, 2.webp...
     // Trang banner PR: PR.webp (nếu 1 ảnh) hoặc PR_1.webp, PR_2.webp...
     mangaPages.forEach((p, idx) => {
-      p.baseName = String(idx + 1);
+      p.baseName = String(idx + 1).padStart(3, '0');
     });
     bannerPages.forEach((p, idx) => {
       p.baseName = bannerPages.length === 1 ? 'PR' : `PR_${idx + 1}`;

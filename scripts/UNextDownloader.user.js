@@ -418,7 +418,7 @@
         }
 
         const ext = Utils.detectExt(cleanBytes.buffer);
-        zip.addFile(`${i + 1}.${ext}`, cleanBytes);
+        zip.addFile(`${String(i + 1).padStart(3, '0')}.${ext}`, cleanBytes);
 
         // Thanh tiến trình tịnh tiến mượt mà từ N/2 -> N
         if (ui) {

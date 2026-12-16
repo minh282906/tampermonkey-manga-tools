@@ -236,7 +236,7 @@
         // 🎯 ZERO-TRUST MAGIC BYTES: Nhận diện định dạng nhị phân thực tế của từng trang
         const ext = Utils.detectExt(rawBuffer);
 
-        return { fileName: `${idx + 1}.${ext}`, data: rawUint8 };
+        return { fileName: `${String(idx + 1).padStart(3, '0')}.${ext}`, data: rawUint8 };
       });
 
       const results = await Utils.runParallelQueue(tasks, CONFIG.MAX_CONCURRENT, (completed, total) => {

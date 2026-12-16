@@ -284,7 +284,7 @@
       // 1. Tạo danh sách tải: Trang truyện chính đánh số 1, 2, 3...
       const downloadQueue = [];
       urls.forEach((url, idx) => {
-        downloadQueue.push({ url, baseName: `${idx + 1}` });
+        downloadQueue.push({ url, baseName: String(idx + 1).padStart(3, '0') });
       });
 
       // 2. Trang lời bạt:đặt tên là "afterword"

@@ -374,8 +374,8 @@
 
               const cleanRes = await exportCleanBlobWithWorker(rawBuf, pageObj.keyBytes, isJpg, quality);
 
-              zip.addFile(`1_raw/${pNo}.${ext}`, new Uint8Array(rawBuf));
-              zip.addFile(`2_decoded/${pNo}.${fmt}`, new Uint8Array(cleanRes.buffer));
+              zip.addFile(`1_raw/${String(pNo).padStart(3, '0')}.${ext}`, new Uint8Array(rawBuf));
+              zip.addFile(`2_decoded/${String(pNo).padStart(3, '0')}.${fmt}`, new Uint8Array(cleanRes.buffer));
             }
 
             statusText.textContent = `Đang đóng gói file ZIP...`;

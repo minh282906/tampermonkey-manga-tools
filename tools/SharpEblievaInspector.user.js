@@ -328,11 +328,11 @@
 
                   if (Array.isArray(res.sliceBuffers)) {
                     res.sliceBuffers.forEach((buf, sIdx) => {
-                      zip.addFile(`1_raw/${pNo}_slice_${sIdx + 1}.jpg`, buf);
+                      zip.addFile(`1_raw/${String(pNo).padStart(3, '0')}_slice_${sIdx + 1}.jpg`, buf);
                     });
                   }
                   const sharpBlob = await new Promise(r => res.sharpCanvas.toBlob(r, mimeType, quality));
-                  zip.addFile(`2_decoded/${pNo}.${fmt}`, new Uint8Array(await sharpBlob.arrayBuffer()));
+                  zip.addFile(`2_decoded/${String(pNo).padStart(3, '0')}.${fmt}`, new Uint8Array(await sharpBlob.arrayBuffer()));
 
                 } else {
                   const imgUrl = `${layoutUrl}/${fileStem}.jpg`;
@@ -355,12 +355,12 @@
                   const coordStr = keyItem?.ey || keyItem?.sy || "";
                   const res = Tools.descrambleVariantA(mainImg, coordStr, b1Img, b2Img);
 
-                  zip.addFile(`1_raw/${pNo}.${ext}`, new Uint8Array(bImg));
-                  if (b1) zip.addFile(`1_raw/${pNo}_b1.png`, new Uint8Array(b1));
-                  if (b2) zip.addFile(`1_raw/${pNo}_b2.png`, new Uint8Array(b2));
+                  zip.addFile(`1_raw/${String(pNo).padStart(3, '0')}.${ext}`, new Uint8Array(bImg));
+                  if (b1) zip.addFile(`1_raw/${String(pNo).padStart(3, '0')}_b1.png`, new Uint8Array(b1));
+                  if (b2) zip.addFile(`1_raw/${String(pNo).padStart(3, '0')}_b2.png`, new Uint8Array(b2));
 
                   const sharpBlob = await new Promise(r => res.sharpCanvas.toBlob(r, mimeType, quality));
-                  zip.addFile(`2_decoded/${pNo}.${fmt}`, new Uint8Array(await sharpBlob.arrayBuffer()));
+                  zip.addFile(`2_decoded/${String(pNo).padStart(3, '0')}.${fmt}`, new Uint8Array(await sharpBlob.arrayBuffer()));
                 }
 
                 await sleep(25);

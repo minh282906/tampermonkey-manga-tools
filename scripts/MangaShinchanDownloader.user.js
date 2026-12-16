@@ -219,7 +219,7 @@
     // Trang chính: 1..N
     const downloadQueue = mainUrls.map((url, idx) => ({
       url: url,
-      fileName: `${idx + 1}`
+      fileName: String(idx + 1).padStart(3, '0')
     }));
 
     // Trang PR: PR hoặc PR_1, PR_2...

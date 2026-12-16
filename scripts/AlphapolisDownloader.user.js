@@ -406,7 +406,7 @@
     const decoded = await renderInWorker(rawBuffer, pageObj.keyBytes, isJpg, CONFIG.JPEG_QUALITY);
 
     return {
-      fileName: `${pageObj.pageNo}.${decoded.ext}`,
+      fileName: `${String(pageObj.pageNo).padStart(3, '0')}.${decoded.ext}`,
       data: new Uint8Array(decoded.buffer)
     };
   }

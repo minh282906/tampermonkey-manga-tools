@@ -583,7 +583,7 @@
         });
 
         const arrayBuffer = await canvasToArrayBuffer(canvas, useJpeg, CONFIG.JPEG_QUALITY);
-        zip.addFile(`${i + 1}.${fileExt}`, new Uint8Array(arrayBuffer));
+        zip.addFile(`${String(i + 1).padStart(3, '0')}.${fileExt}`, new Uint8Array(arrayBuffer));
 
         if (cleanBitmap && typeof cleanBitmap.close === 'function') {
           try { cleanBitmap.close(); } catch(e) {}

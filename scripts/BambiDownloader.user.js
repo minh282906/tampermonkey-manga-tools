@@ -633,11 +633,11 @@
       const outExt = isJpg ? 'jpg' : 'png';
       const blob = await new Promise(r => canvas.toBlob(r, mimeType, CONFIG.JPEG_QUALITY));
       canvas.width = 0; canvas.height = 0;
-      return { fileName: `${item.pageNo}.${outExt}`, data: new Uint8Array(await blob.arrayBuffer()) };
+      return { fileName: `${String(item.pageNo).padStart(3, '0')}.${outExt}`, data: new Uint8Array(await blob.arrayBuffer()) };
     }
 
     const ext = isJpg ? 'jpg' : 'png';
-    return { fileName: `${item.pageNo}.${ext}`, data: new Uint8Array(rawBuffer) };
+    return { fileName: `${String(item.pageNo).padStart(3, '0')}.${ext}`, data: new Uint8Array(rawBuffer) };
   }
 
   /* =========================================================================

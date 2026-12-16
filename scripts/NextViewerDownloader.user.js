@@ -307,7 +307,7 @@
                 finalCanvas.height = 0;
 
                 const pageNo = scene.sceneNo || (completedPages + 1);
-                zip.addFile(`${pageNo}.${outExt}`, new Uint8Array(await blob.arrayBuffer()));
+                zip.addFile(`${String(pageNo).padStart(3, '0')}.${outExt}`, new Uint8Array(await blob.arrayBuffer()));
 
                 completedPages++;
                 if (ui) ui.updateProgress({ completed: completedPages, total, status: "Đang tải..." });

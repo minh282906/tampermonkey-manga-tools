@@ -107,17 +107,27 @@
       });
     },
 
-    // 4. Quản lý Worker Pool tải song song
+    // 4. Quản lý Worker Pool tải song song (tự thử lại 1 lần khi lỗi mạng/VPN)
+    _lastQueueReport: null,
     runParallelQueue: async function(tasks, limit, onProgress) {
+      this._lastQueueReport = null;
       const results = new Array(tasks.length);
+      const failedIndices = [];
       let completed = 0;
       let index = 0;
       const workers = Array(Math.min(limit, tasks.length)).fill(0).map(async () => {
         while (index < tasks.length) {
           const currentIndex = index++;
           try {
-            results[currentIndex] = await tasks[currentIndex]();
+            try {
+              results[currentIndex] = await tasks[currentIndex]();
+            } catch (firstErr) {
+              await new Promise(r => setTimeout(r, 500));
+              results[currentIndex] = await tasks[currentIndex]();
+            }
           } catch (err) {
+            console.warn('[MangaUtils] Lỗi tải trang', currentIndex + 1, err);
+            failedIndices.push(currentIndex + 1);
             results[currentIndex] = null;
           } finally {
             completed++;
@@ -126,6 +136,11 @@
         }
       });
       await Promise.all(workers);
+      failedIndices.sort((a, b) => a - b);
+      this._lastQueueReport = { total: tasks.length, failedIndices };
+      if (tasks.length > 0 && failedIndices.length === tasks.length) {
+        throw new Error("Không tải được trang nào (mạng/VPN lỗi).");
+      }
       return results;
     }
   };

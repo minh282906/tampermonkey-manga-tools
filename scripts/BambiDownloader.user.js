@@ -90,6 +90,35 @@
     return true;
   }
 
+  function pruneBambiLocalStorage(maxEntries = 20) {
+    try {
+      const entries = [];
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const key = localStorage.key(i);
+        if (!key || !key.startsWith('bambi_dl_cache_')) continue;
+        try {
+          const parsed = JSON.parse(localStorage.getItem(key) || '');
+          if (!isApiCacheFresh(parsed)) {
+            localStorage.removeItem(key);
+            continue;
+          }
+          const pages = parsed?.page_list || parsed?.pages || parsed?.data?.page_list || [];
+          const expMatch = String(pages[0] || '').match(/[?&]Expires=(\d+)/i);
+          const ts = Number(expMatch?.[1] || 0) * 1000 || Number(parsed?._cachedAt || 0);
+          entries.push({ key, ts });
+        } catch (e) {
+          localStorage.removeItem(key);
+        }
+      }
+      if (entries.length > maxEntries) {
+        entries.sort((a, b) => a.ts - b.ts);
+        for (let i = 0; i < entries.length - maxEntries; i++) {
+          localStorage.removeItem(entries[i].key);
+        }
+      }
+    } catch (e) {}
+  }
+
   /* =========================================================================
    * 1. SINGLE-FLIGHT HOOK ĐÓN GÓI TIN CHUNG CHO CẢ 3 TRANG (/web/episode/viewer)
    * ========================================================================= */
@@ -156,7 +185,10 @@
                 data.episode_id = String(reqEpId);
                 SHARED.apiByEp[String(reqEpId)] = data;
                 try { sessionStorage.setItem(`bambi_dl_cache_${reqEpId}`, JSON.stringify(data)); } catch(e) {}
-                try { localStorage.setItem(`bambi_dl_cache_${reqEpId}`, JSON.stringify(data)); } catch(e) {}
+                try {
+                  pruneBambiLocalStorage(19);
+                  localStorage.setItem(`bambi_dl_cache_${reqEpId}`, JSON.stringify({ ...data, _cachedAt: Date.now() }));
+                } catch(e) {}
               }
               state.capturedApiData = data;
               if (!state.currentAdapter) state.currentAdapter = resolveSiteAdapter();

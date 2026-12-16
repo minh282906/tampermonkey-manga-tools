@@ -226,9 +226,17 @@
         // 1. KHI RESET VỀ "Đang kiểm tra...": XÓA SẠCH DÒNG FORMAT
         if (data.status && data.status.includes("Đang kiểm tra")) {
           jpgInput.style.display = "none";
+          jpgInput.disabled = false;
           spanJpg.textContent = "";
           isZeroCopy = false;
           btn.textContent = "Download";
+          statusText.style.color = subTextColor;
+          const Utils = window.MangaUtils || globalThis.MangaUtils;
+          if (Utils) Utils._lastQueueReport = null;
+        }
+
+        if (data.status && data.status.includes("Đang tải")) {
+          statusText.style.color = subTextColor;
         }
 
         // 2. KHI "Sẵn sàng.": NẾU CÓ TRUYỀN format -> TỰ ĐỘNG CHUYỂN SANG CHẾ ĐỘ ZERO-COPY
@@ -248,9 +256,18 @@
           spanJpg.textContent = "Xuất file JPG (mặc định PNG)";
         }
 
-        // 3. KHI HOÀN TẤT LẦN ĐẦU: TỰ ĐỘNG ĐỔI THÀNH "Redownload"
+        // 3. KHI HOÀN TẤT: TỰ ĐỘNG ĐỔI THÀNH "Redownload" & CẢNH BÁO NẾU THIẾU TRANG
         if (data.status && data.status.includes("Hoàn tất")) {
           btn.textContent = "Redownload";
+          const Utils = window.MangaUtils || globalThis.MangaUtils;
+          const rep = Utils?._lastQueueReport;
+          if (rep && Array.isArray(rep.failedIndices) && rep.failedIndices.length > 0) {
+            const preview = rep.failedIndices.slice(0, 5).join(', ') + (rep.failedIndices.length > 5 ? ', ...' : '');
+            statusText.textContent = `Hoàn tất (thiếu ${rep.failedIndices.length} trang: ${preview}).`;
+            statusText.style.color = "#f59e0b";
+            countText.textContent = `${Math.max(0, rep.total - rep.failedIndices.length)}/${rep.total}`;
+          }
+          if (Utils) Utils._lastQueueReport = null;
         }
       },
       updateFormatUI: function(format) {

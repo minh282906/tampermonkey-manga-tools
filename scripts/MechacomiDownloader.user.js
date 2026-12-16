@@ -397,7 +397,7 @@
         const ext = Utils.detectExt(decryptedBytes.buffer);
 
         // Ghi thẳng mảng byte nhị phân vào ZIP Store Mode Level 0 (Zero-Copy)
-        zip.addFile(`${i + 1}.${ext}`, decryptedBytes);
+        zip.addFile(`${String(i + 1).padStart(3, '0')}.${ext}`, decryptedBytes);
 
         if (ui) {
           ui.updateProgress({ completed: i + 1, total: totalPages, status: "Đang tải..." });

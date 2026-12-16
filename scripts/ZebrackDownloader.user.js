@@ -422,7 +422,7 @@
         const decryptedBytes = decryptZebrackXor(rawBuffer, pageItem.key);
         const ext = Utils.detectExt(decryptedBytes.buffer);
 
-        return { fileName: `${pageItem.pageNo}.${ext}`, data: decryptedBytes };
+        return { fileName: `${String(pageItem.pageNo).padStart(3, '0')}.${ext}`, data: decryptedBytes };
       });
 
       const results = await Utils.runParallelQueue(tasks, CONFIG.MAX_CONCURRENT, (completed, total) => {

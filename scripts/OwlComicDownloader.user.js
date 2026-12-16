@@ -171,7 +171,7 @@
         const rawBuffer = await Utils.fetchBuffer(url);
         const ext = Utils.detectExt(rawBuffer) || 'jpg';
         return {
-          fileName: `${idx + 1}.${ext}`,
+          fileName: `${String(idx + 1).padStart(3, '0')}.${ext}`,
           data: new Uint8Array(rawBuffer) // Zero-Copy: ghi thẳng mảng byte
         };
       });

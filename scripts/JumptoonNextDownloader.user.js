@@ -300,7 +300,7 @@
         const ext = Utils.detectExt(rawBuffer);
 
         return {
-          fileName: `${idx + 1}.${ext}`,
+          fileName: `${String(idx + 1).padStart(3, '0')}.${ext}`,
           data: new Uint8Array(rawBuffer)
         };
       });

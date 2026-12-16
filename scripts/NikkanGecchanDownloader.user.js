@@ -225,7 +225,7 @@
         const ext = Utils.detectExt(rawBuffer);
         if (!ext) throw new Error(`Không thể nhận diện Magic Bytes của trang ${idx + 1}`);
 
-        return { fileName: `${idx + 1}.${ext}`, data: rawUint8 };
+        return { fileName: `${String(idx + 1).padStart(3, '0')}.${ext}`, data: rawUint8 };
       });
 
       const results = await Utils.runParallelQueue(tasks, CONFIG.MAX_CONCURRENT, (completed, total) => {

@@ -378,7 +378,7 @@
       // 2. Nhận diện Magic Bytes thực tế
       const ext = Utils.detectExt(decryptedBuffer);
 
-      return { fileName: `${pageObj.pageNo}.${ext}`, data: decryptedUint8 };
+      return { fileName: `${String(pageObj.pageNo).padStart(3, '0')}.${ext}`, data: decryptedUint8 };
 
     } catch (err) {
       console.error(`[mechacomic-dl] Lỗi xử lý trang ${pageObj.pageNo} (${pageObj.url}):`, err);

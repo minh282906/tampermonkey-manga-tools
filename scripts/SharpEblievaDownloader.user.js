@@ -305,7 +305,7 @@
 
         const blob = await new Promise(r => sharpCanvas.toBlob(r, mime, quality));
         const buf = await blob.arrayBuffer();
-        return { fileName: `${pNo}.${ext}`, data: new Uint8Array(buf) };
+        return { fileName: `${String(pNo).padStart(3, '0')}.${ext}`, data: new Uint8Array(buf) };
       });
 
       const results = await Utils.runParallelQueue(tasks, CONFIG.MAX_CONCURRENT, (completed, total) => {

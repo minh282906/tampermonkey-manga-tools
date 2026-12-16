@@ -567,11 +567,11 @@
                 );
 
                 zip.addFile(
-                  `1_raw/${pNo}.${data.rawExt.toLowerCase()}`,
+                  `1_raw/${String(pNo).padStart(3, '0')}.${data.rawExt.toLowerCase()}`,
                   new Uint8Array(data.rawBuf),
                 );
                 zip.addFile(
-                  `2_decoded/${pNo}.${fmt}`,
+                  `2_decoded/${String(pNo).padStart(3, '0')}.${fmt}`,
                   new Uint8Array(decodedBuffer),
                 );
 

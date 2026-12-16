@@ -361,7 +361,7 @@
 
     return {
       pageNo,
-      fileName: `${pageNo}.jpg`,
+      fileName: `${String(pageNo).padStart(3, '0')}.jpg`,
       data: plain
     };
   }
@@ -583,7 +583,7 @@
           const canvas = renderLegacyCanvas(pageNo);
           const output = await processLegacyBlob(canvas, forceJpg);
 
-          zip.addFile(`${pageNo}.${output.ext}`, output.data);
+          zip.addFile(`${String(pageNo).padStart(3, '0')}.${output.ext}`, output.data);
 
           if (ui) {
             ui.updateProgress({

@@ -467,7 +467,7 @@
         const Utils = window.MangaUtils || globalThis.MangaUtils;
         const ext = Utils?.detectExt(decryptedBytes.buffer);
 
-        zip.addFile(`${i + 1}.${ext}`, decryptedBytes);
+        zip.addFile(`${String(i + 1).padStart(3, '0')}.${ext}`, decryptedBytes);
 
         if (ui) {
           const decryptProgress = halfPages + Math.floor(((i + 1) / totalPages) * (totalPages - halfPages));

@@ -281,7 +281,7 @@
 
     const mangaPages = uniqueUrls.map((url, idx) => ({
       pageNo: idx + 1,
-      baseName: String(idx + 1),
+      baseName: String(idx + 1).padStart(3, '0'),
       url: url,
       key: key,
       iv: iv,

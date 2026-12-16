@@ -566,7 +566,7 @@
 
     return {
       pageNo: pageObj.pageNo,
-      fileName: `${pageObj.pageNo}.${ext}`,
+      fileName: `${String(pageObj.pageNo).padStart(3, '0')}.${ext}`,
       data: uint8
     };
   }

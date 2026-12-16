@@ -745,7 +745,7 @@
           return { fileName: pageObj.customName, data: new Uint8Array(rawBuffer) };
         }
 
-        return { fileName: `${pageObj.pageNo}.${ext}`, data: new Uint8Array(rawBuffer) };
+        return { fileName: `${String(pageObj.pageNo).padStart(3, '0')}.${ext}`, data: new Uint8Array(rawBuffer) };
 
       });
 

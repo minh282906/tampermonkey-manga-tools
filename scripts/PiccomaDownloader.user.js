@@ -309,7 +309,7 @@
       else if (uint8[0] === 0x52 && uint8[1] === 0x49) ext = 'webp';
 
       if (!isJpg || ext === 'jpg') {
-        return { fileName: `${pageObj.pageNo}.${ext}`, data: uint8 };
+        return { fileName: `${String(pageObj.pageNo).padStart(3, '0')}.${ext}`, data: uint8 };
       }
     }
 
@@ -368,7 +368,7 @@
     outCanvas.height = 0;
 
     return {
-      fileName: `${pageObj.pageNo}.${outExt}`,
+      fileName: `${String(pageObj.pageNo).padStart(3, '0')}.${outExt}`,
       data: new Uint8Array(await blob.arrayBuffer())
     };
   }

@@ -157,7 +157,7 @@
     const uint8 = new Uint8Array(buffer);
     const ext = Utils.detectExt(buffer);
 
-    return { fileName: `${pageObj.pageNo}.${ext}`, data: uint8 };
+    return { fileName: `${String(pageObj.pageNo).padStart(3, '0')}.${ext}`, data: uint8 };
   }
 
   /* =========================================================================

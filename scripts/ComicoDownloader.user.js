@@ -361,7 +361,7 @@
         const ext = Utils.detectExt(rawBuffer);
 
         return {
-          fileName: `${pageObj.pageNo}.${ext}`,
+          fileName: `${String(pageObj.pageNo).padStart(3, '0')}.${ext}`,
           data: new Uint8Array(rawBuffer)
         };
       });

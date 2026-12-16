@@ -399,8 +399,8 @@
               const res = await descramblePixivInspector(img, pageObj);
 
               const sharpBlob = await new Promise(r => res.sharpCanvas.toBlob(r, mimeType, quality));
-              zip.addFile(`1_raw/${pNo}.${ext}`, new Uint8Array(rawBuf));
-              zip.addFile(`2_decoded/${pNo}.${fmt}`, new Uint8Array(await sharpBlob.arrayBuffer()));
+              zip.addFile(`1_raw/${String(pNo).padStart(3, '0')}.${ext}`, new Uint8Array(rawBuf));
+              zip.addFile(`2_decoded/${String(pNo).padStart(3, '0')}.${fmt}`, new Uint8Array(await sharpBlob.arrayBuffer()));
             }
 
             statusText.textContent = `Đang đóng gói file ZIP...`;

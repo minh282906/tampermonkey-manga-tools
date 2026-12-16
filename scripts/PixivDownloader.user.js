@@ -312,7 +312,7 @@
 
       for (const res of results) {
         if (res?.data) {
-          zip.addFile(`${res.pageNo}.${res.ext}`, res.data);
+          zip.addFile(`${String(res.pageNo).padStart(3, '0')}.${res.ext}`, res.data);
         }
       }
 

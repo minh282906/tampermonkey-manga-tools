@@ -270,7 +270,7 @@
     canvas.height = 0;
 
     return {
-      fileName: `${pageIndex + 1}.${outExt}`,
+      fileName: `${String(pageIndex + 1).padStart(3, '0')}.${outExt}`,
       data: new Uint8Array(await blob.arrayBuffer()),
     };
   }

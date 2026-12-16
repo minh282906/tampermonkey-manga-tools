@@ -599,7 +599,7 @@
         // 2. Trang truyện chính: Giải mã ma trận 4x4
         const decoded = await unscrambleComiciImage(rawBuffer, pageObj.scramble, useJpeg);
         return {
-          fileName: `${pageObj.pageNo}.${decoded.ext}`,
+          fileName: `${String(pageObj.pageNo).padStart(3, '0')}.${decoded.ext}`,
           data: decoded.data
         };
       });

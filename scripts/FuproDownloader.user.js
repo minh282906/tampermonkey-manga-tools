@@ -216,12 +216,12 @@
       // TH 1: Người dùng chọn xuất JPG -> Giữ nguyên định dạng gốc CDN (Zero-Copy 0ms)
       if (isJpg) {
         return {
-          files: [{ fileName: `1.${rawExt}`, data: rawBytes }],
+          files: [{ fileName: `001.${rawExt}`, data: rawBytes }],
         };
       }
 
       // TH 2: Người dùng để mặc định PNG -> Xuất song song cả 1.(ext) gốc và 1.png Master
-      const files = [{ fileName: `1.${rawExt}`, data: rawBytes }];
+      const files = [{ fileName: `001.${rawExt}`, data: rawBytes }];
 
       // Nếu file gốc chưa phải PNG thì xuất thêm bản 1.png
       if (rawExt !== "png") {
@@ -237,7 +237,7 @@
         canvas.width = 0;
         canvas.height = 0;
         files.push({
-          fileName: `1.png`,
+          fileName: `001.png`,
           data: new Uint8Array(await blob.arrayBuffer()),
         });
       }
@@ -301,7 +301,7 @@
     return {
       files: [
         {
-          fileName: `${pageIndex + 1}.${outExt}`,
+          fileName: `${String(pageIndex + 1).padStart(3, '0')}.${outExt}`,
           data: new Uint8Array(await blob.arrayBuffer()),
         },
       ],

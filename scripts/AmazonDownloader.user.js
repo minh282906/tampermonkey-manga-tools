@@ -365,7 +365,7 @@
             const ext = Utils.detectExt(arrayBuffer);
 
             completed++;
-            zip.addFile(`${completed}.${ext}`, uint8);
+            zip.addFile(`${String(completed).padStart(3, '0')}.${ext}`, uint8);
 
             if (ui) {
               const displayTotal = Math.max(completed, totalEstimated);

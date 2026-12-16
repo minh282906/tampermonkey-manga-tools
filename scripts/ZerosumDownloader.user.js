@@ -266,7 +266,7 @@
     // Xây dựng danh sách tải: Trang truyện chính 1..N
     const downloadQueue = uniquePageUrls.map((url, idx) => ({
       url: url,
-      fileName: `${idx + 1}`
+      fileName: String(idx + 1).padStart(3, '0')
     }));
 
     // Bổ sung ảnh PR: 1 ảnh -> "PR", nhiều ảnh -> "PR_1", "PR_2"...

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Comic-Fuz Universal Downloader
 // @namespace    https://github.com/minh282906/tampermonkey-manga-tools
-// @version      1.0.0
+// @version      1.0.1
 // @description  Tải manga trên Comic-Fuz (comic-fuz.com).
 // @author       anonymous & AI
 // @match        https://comic-fuz.com/*

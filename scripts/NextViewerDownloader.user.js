@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         NextViewer Universal Downloader (Manga Kingdom)
 // @namespace    https://github.com/minh282906/tampermonkey-manga-tools
-// @version      1.0.0
+// @version      1.0.1
 // @icon         https://comic.k-manga.jp/favicon.ico
 // @description  Tải manga trên まんが王国 / Manga Kingdom (comic.k-manga.jp).
 // @author       anonymous & AI

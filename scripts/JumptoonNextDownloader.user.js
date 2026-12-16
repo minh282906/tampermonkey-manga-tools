@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Jumptoon NEXT! Universal Downloader
 // @namespace    https://github.com/minh282906/tampermonkey-manga-tools
-// @version      1.1.0
+// @version      1.1.1
 // @icon         https://jumptoon-next.com/favicon.ico
 // @description  Tải webtoon gốc không nén trên Shueisha Jumptoon NEXT! (jumptoon-next.com).
 // @author       anonymous & AI

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Square Enix Universal Downloader
 // @namespace    https://github.com/minh282906/tampermonkey-manga-tools
-// @version      3.0.0
+// @version      3.0.1
 // @icon         https://magazine.jp.square-enix.com/favicon.ico
 // @description  Tải manga trên toàn bộ hệ sinh thái Square Enix (Gangan ONLINE, Manga UP, Shounen Gangan, GFantasy, Young Gangan, Big Gangan, Gangan Joker, ComiWeb, MANGA UP! Global).
 // @author       anonymous & AI

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Jump Rookie Downloader
 // @namespace    https://github.com/minh282906/tampermonkey-manga-tools
-// @version      2.0.0
+// @version      2.0.1
 // @icon         https://www.google.com/s2/favicons?domain=rookie.shonenjump.com&sz=128
 // @description  Tải manga trên Shonen Jump Rookie (rookie.shonenjump.com).
 // @author       anonymous & AI

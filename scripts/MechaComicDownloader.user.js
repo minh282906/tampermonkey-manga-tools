@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mecha Comic Universal Downloader
 // @namespace    https://github.com/minh282906/tampermonkey-manga-tools
-// @version      2.0.0
+// @version      2.0.1
 // @icon         https://www.google.com/s2/favicons?domain=mechacomic.jp&sz=128
 // @description  Tải manga trên Mecha Comic (mechacomic.jp) All-in-One.
 // @author       anonymous & AI

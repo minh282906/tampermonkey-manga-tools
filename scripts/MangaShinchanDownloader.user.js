@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Manga Shinchan Universal Downloader
 // @namespace    https://github.com/minh282906/tampermonkey-manga-tools
-// @version      1.0.0
+// @version      1.0.1
 // @icon         https://manga-shinchan.com/favicon.ico
 // @description  Tải manga trên まんがクレヨンしんちゃん.
 // @author       anonymous & AI

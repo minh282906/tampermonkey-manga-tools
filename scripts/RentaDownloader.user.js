@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Renta! Universal Downloader
 // @namespace    https://github.com/minh282906/tampermonkey-manga-tools
-// @version      2.0.0
+// @version      2.0.1
 // @icon         https://renta.papy.co.jp/favicon.ico
 // @description  Tải manga trên Renta! (renta.papy.co.jp & ebookrenta.com).
 // @author       Afang & anonymous & AI

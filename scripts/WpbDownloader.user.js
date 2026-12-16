@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         WPB Universal Downloader
 // @namespace    https://github.com/minh282906/tampermonkey-manga-tools
-// @version      1.0.0
+// @version      1.0.1
 // @icon         https://wpb.shueisha.co.jp/favicon.ico
 // @description  Tải manga trên 週プレNEWS.
 // @author       anonymous & AI

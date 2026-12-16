@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Sharp EBLIEVA Downloader
 // @namespace    https://github.com/minh282906/tampermonkey-manga-tools
-// @version      1.0.0
+// @version      1.0.1
 // @icon         https://comic.jp/favicon.ico
 // @description  Tải manga trên hệ thống Sharp EBLIEVA (comic.jp, music-book.jp, galapagosstore.com).
 // @author       anonymous & AI

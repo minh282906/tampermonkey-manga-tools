@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MangaMeets Universal Downloader
 // @namespace    https://github.com/minh282906/tampermonkey-manga-tools
-// @version      1.0.0
+// @version      1.0.1
 // @icon         https://manga-meets.jp/favicon.ico
 // @description  Tải manga trên MangaMeets (manga-meets.jp) chuẩn Database JSON:API Zero-Copy 0ms.
 // @author       anonymous & AI

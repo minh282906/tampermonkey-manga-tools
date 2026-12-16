@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gorakuweb Universal Downloader
 // @namespace    https://github.com/minh282906/tampermonkey-manga-tools
-// @version      1.0.0
+// @version      1.0.1
 // @icon         https://gorakuweb.com/favicon.ico
 // @description  Tải manga trên Gorakuweb / ゴラクうぇぶ！ (gorakuweb.com) giải mã AES-128-CBC Zero-Copy 0ms.
 // @author       anonymous & AI

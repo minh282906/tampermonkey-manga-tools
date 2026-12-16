@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Comic Owl Universal Downloader
 // @namespace    https://github.com/minh282906/tampermonkey-manga-tools
-// @version      1.0.0
+// @version      1.0.1
 // @icon         https://owl-comic.jp/favicon.ico
 // @description  Tải ảnh đọc thử manga trên Comic Owl.
 // @author       anonymous & AI

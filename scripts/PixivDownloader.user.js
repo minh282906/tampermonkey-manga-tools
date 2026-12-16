@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pixiv Downloader
 // @namespace    https://github.com/minh282906/tampermonkey-manga-tools
-// @version      1.0.0
+// @version      1.0.1
 // @icon         https://www.pixiv.net/favicon.ico
 // @description  Tải tranh và manga chất lượng gốc (Original) trên Pixiv (pixiv.net).
 // @author       anonymous & AI

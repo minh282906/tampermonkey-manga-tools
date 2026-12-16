@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MANGA Plus Universal Downloader
 // @namespace    https://github.com/minh282906/tampermonkey-manga-tools
-// @version      2.0.1
+// @version      2.0.2
 // @icon         https://mangaplus.shueisha.co.jp/favicon.ico
 // @description  Tải manga chất lượng High (cao nhất) trên MANGA Plus by SHUEISHA.
 // @author       anonymous & AI

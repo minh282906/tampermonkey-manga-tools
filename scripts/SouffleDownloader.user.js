@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Souffle Universal Downloader
 // @namespace    https://github.com/minh282906/tampermonkey-manga-tools
-// @version      1.0.0
+// @version      1.0.1
 // @icon         https://souffle.life/assets/img/favicon.ico
 // @description  Tải manga trên Souffle & Petit Princess (souffle.life) chuẩn Direct Clean Assets Zero-Copy 0ms.
 // @author       anonymous & AI

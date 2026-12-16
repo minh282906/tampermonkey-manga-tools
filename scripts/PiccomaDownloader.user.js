@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Piccoma Downloader
 // @namespace    https://github.com/minh282906/tampermonkey-manga-tools
-// @version      3.0.0
+// @version      3.0.1
 // @icon         https://www.google.com/s2/favicons?domain=piccoma.com&sz=128
 // @description  Tải manga trên Piccoma.
 // @author       anonymous & AI

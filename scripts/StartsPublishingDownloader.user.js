@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Starts Publishing Universal Downloader
 // @namespace    https://github.com/minh282906/tampermonkey-manga-tools
-// @version      1.0.0
+// @version      1.0.1
 // @icon         https://novema.jp/assets/1.0.996/img/apple-touch-icon.png
 // @description  Tải manga trên toàn bộ hệ sinh thái Starts Publishing (Novema, No-Ichigo, Berry's Cafe).
 // @author       anonymous & AI

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Flower Comics Universal Downloader
 // @namespace    https://github.com/minh282906/tampermonkey-manga-tools
-// @version      1.0.0
+// @version      1.0.1
 // @icon         https://flowercomics.jp/assets/app-icon/favicon.png
 // @description  Tải manga trên Flower Comics / フラコミlike! (flowercomics.jp) giải mã AES-256-CBC Zero-Copy 0ms.
 // @author       anonymous & AI

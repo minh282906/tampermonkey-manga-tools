@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         EbookJapan Downloader
 // @namespace    https://github.com/minh282906/tampermonkey-manga-tools
-// @version      4.0.0
+// @version      4.0.1
 // @icon         https://ebookjapan.yahoo.co.jp/favicon.ico
 // @description  Tải manga trên EbookJapan
 // @author       anonymous & AI

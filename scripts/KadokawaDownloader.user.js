@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kadokawa Universal Downloader
 // @namespace    https://github.com/minh282906/tampermonkey-manga-tools
-// @version      1.0.2
+// @version      1.0.3
 // @icon         https://www.google.com/s2/favicons?domain=kadokawa.co.jp&sz=128
 // @description  Tải manga trên toàn bộ hệ sinh thái Kadokawa & Dwango (ComicWalker / KadoComi, Niconico Manga PC & Mobile).
 // @author       anonymous & AI

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Nikkan Gecchan Universal Downloader
 // @namespace    https://github.com/minh282906/tampermonkey-manga-tools
-// @version      1.0.0
+// @version      1.0.1
 // @icon         https://nikkangecchan.jp/favicon.ico
 // @description  Tải manga trên 日刊月チャン (nikkangecchan.jp).
 // @author       anonymous & AI

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PUBLUS Universal Downloader
 // @namespace    https://github.com/minh282906/tampermonkey-manga-tools
-// @version      5.0.1
+// @version      5.0.2
 // @icon         http://www.google.com/s2/favicons?domain=publus.jp&sz=128
 // @description  Tải manga trên toàn bộ hệ sinh thái ACCESS PUBLUS Reader / NFBR (BookWalker, Pixiv Comic Store, DMM Books, COMIC nettai, PASH UP!, Comic Boost, d Anime Store, dブック, マンガBANG!).
 // @author       anonymous & AI

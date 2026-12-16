@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Coicomi Universal Downloader
 // @namespace    https://github.com/minh282906/tampermonkey-manga-tools
-// @version      1.0.0
+// @version      1.0.1
 // @icon         https://viewer.coicomi.com/images/favicon.ico
 // @description  Tải manga trên Coicomi (coicomi.com).
 // @author       anonymous & AI

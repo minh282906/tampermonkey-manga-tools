@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Mechacomi Universal Downloader (Manga Saison)
 // @namespace    https://github.com/minh282906/tampermonkey-manga-tools
-// @version      1.0.0
+// @version      1.0.1
 // @icon         https://mechacomi.jp/assets/images/favicon.ico
 // @description  Tải manga trên まんがセゾン (mechacomi.jp).
 // @author       anonymous & AI

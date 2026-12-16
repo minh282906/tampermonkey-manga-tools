@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Manga Mee Universal Downloader
 // @namespace    https://github.com/minh282906/tampermonkey-manga-tools
-// @version      1.0.0
+// @version      1.0.1
 // @icon         https://manga-mee.jp/favicon.ico
 // @description  Tải manga trên Manga Mee (manga-mee.jp).
 // @author       anonymous & AI

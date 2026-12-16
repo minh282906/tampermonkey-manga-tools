@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GANMA! Universal Downloader
 // @namespace    https://github.com/minh282906/tampermonkey-manga-tools
-// @version      1.0.0
+// @version      1.0.1
 // @icon         https://ganma.jp/favicon.ico
 // @description  Tải manga trên GANMA! (ganma.jp).
 // @author       anonymous & AI

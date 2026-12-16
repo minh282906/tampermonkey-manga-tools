@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MangaONE & Ura Sunday Downloader
 // @namespace    https://github.com/minh282906/tampermonkey-manga-tools
-// @version      1.0.0
+// @version      1.0.1
 // @icon         https://www.google.com/s2/favicons?domain=manga-one.com&sz=128
 // @description  Tải manga trên MangaONE.
 // @author       anonymous & AI

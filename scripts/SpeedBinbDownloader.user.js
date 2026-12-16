@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SpeedBinb Universal Downloader
 // @namespace    https://github.com/minh282906/tampermonkey-manga-tools
-// @version      4.0.0
+// @version      4.0.1
 // @icon         https://www.voyager.co.jp/products/pt/images/service_logo_01.jpg
 // @description  Tải manga trên các nền tảng SpeedBinb (Booklive, Comic Cmoa, Yanmaga, GauGau Monster+, ...).
 // @author       anonymous & AI

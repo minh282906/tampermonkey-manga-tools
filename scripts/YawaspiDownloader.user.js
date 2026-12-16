@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Yawaspi Universal Downloader
 // @namespace    https://github.com/minh282906/tampermonkey-manga-tools
-// @version      1.0.0
+// @version      1.0.1
 // @icon         https://yawaspi.com/favicon.ico
 // @description  Tải manga trên やわらかスピリッツ (yawaspi.com).
 // @author       anonymous & AI

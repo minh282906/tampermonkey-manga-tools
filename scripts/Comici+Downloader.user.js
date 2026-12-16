@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Comici+ Universal Downloader
 // @namespace    https://github.com/minh282906/tampermonkey-manga-tools
-// @version      3.0.0
+// @version      3.0.1
 // @icon         https://www.google.com/s2/favicons?domain=comici.co.jp&sz=64
 // @description  Tải manga trên ~30 nền tảng SaaS Comici+ (Champion Cross, Comic Growl, Young Champion, Young Animal, Hana to Yume, Big Comics, HERO'S Web, Take Comic!, Hayacomic, MAG Garden, G-comi, Comic PASH! neo, KimiComi, COMIC ROOM BASE, Comic Rela, Bibibi Comic, Mangalt, comici MANGA, Rimacomi+, Comic Ride, Manga BANG Comics, Manga SPA!, Asacomi, Nami Comic, Pia Comic, COMIC Ruelle & COMIC Jardin, booklistaSTUDIOweb, Manga Zegra).
 // @author       anonymous & AI

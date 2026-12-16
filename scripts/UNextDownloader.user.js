@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         U-Next Universal Downloader
 // @namespace    https://github.com/minh282906/tampermonkey-manga-tools
-// @version      1.2.0
+// @version      1.2.1
 // @icon         https://video.unext.jp/apple-touch-icon.png
 // @description  Tải manga trên U-NEXT (video.unext.jp).
 // @author       anonymous & AI

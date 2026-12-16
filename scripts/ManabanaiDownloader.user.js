@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Manabanai Universal Downloader
 // @namespace    https://github.com/minh282906/tampermonkey-manga-tools
-// @version      1.0.0
+// @version      1.0.1
 // @icon         https://manabanai.opinet.jp/favicon.ico
 // @description  Tải manga trên 週刊マナバナイ (manabanai.opinet.jp) chuẩn Zero-Copy 0ms.
 // @author       anonymous & AI

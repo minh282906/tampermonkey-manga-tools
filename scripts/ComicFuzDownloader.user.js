@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Comic-Fuz Universal Downloader
 // @namespace    https://github.com/minh282906/tampermonkey-manga-tools
-// @version      1.0.1
+// @version      1.0.2
 // @description  Tải manga trên Comic-Fuz (comic-fuz.com).
 // @author       anonymous & AI
 // @match        https://comic-fuz.com/*
@@ -45,7 +45,8 @@
     chapterData: null,
     ui: null,
     lastUrl: "",
-    lastChapterId: ""
+    lastChapterId: "",
+    bootSeq: 0
   };
 
   /* =========================================================================
@@ -111,15 +112,45 @@
     return false;
   }
 
+  function readNextDataSnapshot() {
+    if (WIN.__NEXT_DATA__) return WIN.__NEXT_DATA__;
+    const el = DOC.getElementById('__NEXT_DATA__');
+    if (el?.textContent) {
+      try {
+        return JSON.parse(el.textContent);
+      } catch (e) {}
+    }
+    return null;
+  }
+
+  // Chờ <script id="__NEXT_DATA__"> được trình duyệt parse xong (tránh race khi chạy ở document-start 0ms)
+  async function waitForNextData(timeoutMs = 5000) {
+    const start = Date.now();
+    let afterReadyTries = 0;
+    while (Date.now() - start < timeoutMs) {
+      const snap = readNextDataSnapshot();
+      if (snap) return snap;
+      if (DOC.readyState !== "loading") {
+        afterReadyTries++;
+        if (afterReadyTries >= 6) break;
+      }
+      await sleep(50);
+    }
+    return readNextDataSnapshot();
+  }
+
   // Hàm điều phối lấy toàn bộ Metadata (Chapter ID, Tên truyện, Tên chap đầy đủ)
   async function resolveComicFuzContext() {
     const path = WIN.location.pathname;
+    const nextRoot = await waitForNextData();
 
     // TH1: Đang ở trang đọc trực tiếp (/manga/viewer/:chapterId)
     const viewerMatch = path.match(/\/(?:manga|book|magazine)\/viewer\/(\d+)/);
     if (viewerMatch) {
       const chapterId = viewerMatch[1];
-      const pageProps = WIN.__NEXT_DATA__?.props?.pageProps;
+      const pageProps = nextRoot?.props?.pageProps;
+      const nextCid = Number(pageProps?.chapterId || pageProps?.chapter?.chapterId || 0);
+      const isMatchingNextChapter = !nextCid || nextCid === Number(chapterId);
 
       // 1. Ưu tiên bóc tách từ DOM Header nếu có
       const domTitleEl = DOC.querySelector('p[class*="ViewerHeader_container__title"], .ViewerHeader_container__title__lOGe7');
@@ -135,14 +166,17 @@
         }
       }
 
-      // 2. Ưu tiên lấy trực tiếp từ Next.js Data nếu có (Chap lẻ)
-      const seriesFromNext = cleanString(pageProps?.manga?.mangaName || pageProps?.chapter?.mangaName || "");
-      const mainFromNext   = cleanString(pageProps?.chapter?.chapterMainName || "");
-      const subFromNext    = cleanString(pageProps?.chapter?.chapterSubName || "");
+      // 2. Ưu tiên lấy trực tiếp từ Next.js Data nếu khớp chapterId (Chap lẻ)
+      if (isMatchingNextChapter) {
+        const nextData = pageProps?.data;
+        const seriesFromNext = cleanString(pageProps?.manga?.mangaName || pageProps?.chapter?.mangaName || nextData?.mangaName || "");
+        const mainFromNext   = cleanString(pageProps?.chapter?.chapterMainName || nextData?.chapterMainName || "");
+        const subFromNext    = cleanString(pageProps?.chapter?.chapterSubName || nextData?.chapterSubName || "");
 
-      if (seriesFromNext && mainFromNext) {
-        const chapFull = subFromNext ? `${mainFromNext} ${subFromNext}` : mainFromNext;
-        return { chapterId, title: `${seriesFromNext} - ${chapFull}` };
+        if (seriesFromNext && mainFromNext) {
+          const chapFull = subFromNext ? `${mainFromNext} ${subFromNext}` : mainFromNext;
+          return { chapterId, title: `${seriesFromNext} - ${chapFull}` };
+        }
       }
 
       // 3. Lấy chuỗi tiêu đề từ meta og:title
@@ -177,17 +211,33 @@
     let pageProps = null;
 
     // 1. Thử lấy từ __NEXT_DATA__ nếu ID trùng khớp
-    if (WIN.__NEXT_DATA__?.props?.pageProps?.manga?.mangaId === Number(mangaId)) {
-      pageProps = WIN.__NEXT_DATA__.props.pageProps;
+    if (nextRoot?.props?.pageProps?.manga?.mangaId === Number(mangaId)) {
+      pageProps = nextRoot.props.pageProps;
     } else {
       // 2. Nếu chuyển trang ngầm (SPA), kéo trực tiếp Next.js data route của manga đó
-      const buildId = WIN.__NEXT_DATA__?.buildId;
+      const buildId = nextRoot?.buildId;
       if (buildId) {
         try {
           const res = await WIN.fetch(`/_next/data/${buildId}/manga/${mangaId}.json${WIN.location.search || ''}`);
           if (res.ok) {
             const json = await res.json();
             pageProps = json.pageProps;
+          }
+        } catch (e) {}
+      }
+      // 3. Dự phòng nếu buildId cũ đã hết hạn sau khi web deploy bản mới
+      if (!pageProps) {
+        try {
+          const res = await WIN.fetch(WIN.location.href);
+          if (res.ok) {
+            const html = await res.text();
+            const rawJson = html.match(/<script\s+id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/)?.[1];
+            if (rawJson) {
+              const parsed = JSON.parse(rawJson);
+              if (parsed?.props?.pageProps?.manga?.mangaId === Number(mangaId)) {
+                pageProps = parsed.props.pageProps;
+              }
+            }
           }
         } catch (e) {}
       }
@@ -236,18 +286,33 @@
   /* =========================================================================
    * 3. PROTOBUF ENCODER & GIẢI MÃ PHẦN CỨNG AES-CBC
    * ========================================================================= */
-  function encodeProtobufRequest(chapterId) {
+  function encodeProtobufRequest(targetId, mode = "web_manga_v2") {
     const bytes = [];
     function writeVarint(val) {
       val >>>= 0;
       while (val >= 0x80) { bytes.push((val & 0x7F) | 0x80); val >>>= 7; }
       bytes.push(val);
     }
-    bytes.push(0x0a, 0x02, 0x18, 0x02); // deviceInfo: { deviceType: 2 }
-    bytes.push(0x10);                   // chapterId tag
-    writeVarint(Number(chapterId));
-    bytes.push(0x18, 0x00);             // useTicket: false
-    bytes.push(0x22, 0x04, 0x08, 0x00, 0x10, 0x00); // consumePoint: { event: 0, paid: 0 }
+    bytes.push(0x0a, 0x02, 0x18, 0x02); // deviceInfo: { deviceType: 2 (BROWSER) }
+    if (mode === "web_manga_v2") {
+      // WebMangaViewer2Request: tag2=useTicket(false), tag3=consumePoint, tag4=chapterId
+      bytes.push(0x10, 0x00);
+      bytes.push(0x1a, 0x04, 0x08, 0x00, 0x10, 0x00);
+      bytes.push(0x20);
+      writeVarint(Number(targetId));
+    } else if (mode === "issue_v3") {
+      // BookViewer3Request / MagazineViewer3Request: tag2=issueId, tag3=purchaseRequest, tag4=consumePaidPoint
+      bytes.push(0x10);
+      writeVarint(Number(targetId));
+      bytes.push(0x18, 0x00);
+      bytes.push(0x20, 0x00);
+    } else {
+      // MangaViewer2Request / legacy BookViewer: tag2=id, tag3=useTicket, tag4=consumePoint
+      bytes.push(0x10);
+      writeVarint(Number(targetId));
+      bytes.push(0x18, 0x00);
+      bytes.push(0x22, 0x04, 0x08, 0x00, 0x10, 0x00);
+    }
     return new Uint8Array(bytes);
   }
 
@@ -260,50 +325,49 @@
     return bytes;
   }
 
+  function postComicFuzProtobuf(url, body) {
+    return new Promise((resolve, reject) => {
+      GM_xmlhttpRequest({
+        method: "POST",
+        url,
+        data: body,
+        headers: { "Content-Type": "application/x-protobuf" },
+        responseType: "text",
+        onload: res => (res.status >= 200 && res.status < 300) ? resolve(res.responseText) : reject(new Error(`HTTP ${res.status}`)),
+        onerror: () => reject(new Error("Lỗi kết nối API Comic-Fuz")),
+        ontimeout: () => reject(new Error("Timeout kết nối API Comic-Fuz"))
+      });
+    });
+  }
+
   async function fetchComicFuzManifest(chapterId) {
-
-    const isBook = WIN.location.pathname.includes('/book/');
-    // Nếu là book thì gọi book_viewer, ngược lại gọi manga_viewer
-    const apiEndpoint = isBook ? "https://api.comic-fuz.com/v1/book_viewer_3" : "https://api.comic-fuz.com/v1/manga_viewer";
-
-    const body = encodeProtobufRequest(chapterId);
-    
+    const path = WIN.location.pathname;
+    const isBook = path.includes('/book/');
+    const isMagazine = path.includes('/magazine/');
 
     let responseText = "";
-    try {
-      responseText = await new Promise((resolve, reject) => {
-        GM_xmlhttpRequest({
-          method: "POST",
-          url: apiEndpoint,
-          data: body,
-          headers: { "Content-Type": "application/x-protobuf" },
-          responseType: "text",
-          onload: res => (res.status >= 200 && res.status < 300) ? resolve(res.responseText) : reject(new Error(`HTTP ${res.status}`)),
-          onerror: () => reject(new Error("Lỗi kết nối API Comic-Fuz")),
-          ontimeout: () => reject(new Error("Timeout kết nối API Comic-Fuz"))
-        });
-      });
-    } catch (e) {
-      // Dự phòng nếu book_viewer không có hậu tố _3
-      if (isBook) {
-        responseText = await new Promise((resolve, reject) => {
-          GM_xmlhttpRequest({
-            method: "POST",
-            url: "https://api.comic-fuz.com/v1/book_viewer",
-            data: body,
-            headers: { "Content-Type": "application/x-protobuf" },
-            responseType: "text",
-            onload: res => (res.status >= 200 && res.status < 300) ? resolve(res.responseText) : reject(new Error(`HTTP ${res.status}`)),
-            onerror: reject
-          });
-        });
-      } else {
-        throw e;
+    if (isBook) {
+      try {
+        responseText = await postComicFuzProtobuf("https://api.comic-fuz.com/v1/book_viewer_3", encodeProtobufRequest(chapterId, "issue_v3"));
+      } catch (e) {
+        if (e?.message !== "HTTP 404") throw e;
+        // Dự phòng nếu book_viewer không có hậu tố _3
+        responseText = await postComicFuzProtobuf("https://api.comic-fuz.com/v1/book_viewer", encodeProtobufRequest(chapterId, "legacy"));
+      }
+    } else if (isMagazine) {
+      responseText = await postComicFuzProtobuf("https://api.comic-fuz.com/v1/magazine_viewer_3", encodeProtobufRequest(chapterId, "issue_v3"));
+    } else {
+      try {
+        responseText = await postComicFuzProtobuf("https://api.comic-fuz.com/v1/web_manga_viewer_2", encodeProtobufRequest(chapterId, "web_manga_v2"));
+      } catch (e) {
+        if (e?.message !== "HTTP 404") throw e;
+        // Dự phòng sang manga_viewer_2 (endpoint cũ v1/manga_viewer đã trả 404)
+        responseText = await postComicFuzProtobuf("https://api.comic-fuz.com/v1/manga_viewer_2", encodeProtobufRequest(chapterId, "legacy"));
       }
     }
 
     // Bóc tách URL CDN (bảo toàn trọn vẹn cả &ct=1), IV 32-hex và Key 64-hex
-    const regex = /(\/[fkh].*?&e=\d{10}[^\s"'\x00-\x1f]*).*?([0-9a-fA-F]{32})"@([0-9a-fA-F]{64})/g;
+    const regex = /(\/[fkh][^\s"'\x00-\x1f]*?&e=\d{10}[^\s"'\x00-\x1f]*).*?([0-9a-fA-F]{32})"@([0-9a-fA-F]{64})/g;
     const pages = [];
     let match;
 
@@ -431,13 +495,18 @@
    * KHỞI CHẠY & THEO DÕI ROUTE NEXT.JS SPA
    * ========================================================================= */
   async function boot() {
+    const runId = ++state.bootSeq;
     while (!DOC.body) await sleep(20);
+    if (runId !== state.bootSeq) return;
     const ui = getUI();
 
     if (!isEpisodeUrl()) {
       if (ui?.panel) ui.panel.style.display = "none";
       return;
     }
+
+    const pathMatch = WIN.location.pathname.match(/\/(?:manga|book|magazine)\/(?:viewer\/)?(\d+)/i);
+    if (pathMatch) state.lastChapterId = pathMatch[1];
 
     if (ui?.panel) {
       ui.panel.style.display = "block";
@@ -447,9 +516,11 @@
 
     try {
       const ctx = await resolveComicFuzContext();
+      if (runId !== state.bootSeq) return;
       if (!ctx || !ctx.chapterId) throw new Error("Không tìm thấy chương truyện.");
 
       const pages = await fetchComicFuzManifest(ctx.chapterId);
+      if (runId !== state.bootSeq) return;
       if (!pages || !pages.length) {
         throw new Error("Không lấy được danh sách trang.");
       }
@@ -474,6 +545,7 @@
         encryptedBuf
       );
 
+      if (runId !== state.bootSeq) return;
       const realExt = Utils.detectExt(decryptedBuf);
       if (!realExt) throw new Error("Không thể nhận diện Magic Bytes ảnh.");
 
@@ -487,6 +559,7 @@
         ui.setBusy(false);
       }
     } catch (err) {
+      if (runId !== state.bootSeq) return;
       console.error("[comicfuz-dl] Boot error:", err);
       if (ui) {
         ui.updateProgress({ status: "Lỗi: " + (err?.message || "không thể tải trang.") });

@@ -328,7 +328,82 @@ assert.deepEqual(Array.from(px), [245, 235, 225, 255]);
 const inspCtx = loadScriptInSandbox('cores/InspectorUI.js');
 assert.deepEqual(Array.from(inspCtx.parseCustomPageRange('1, 3-5, 2', 10)), [1, 2, 3, 4, 5]);
 assert.deepEqual(Array.from(inspCtx.parseCustomPageRange('1-999999', 5)), [1, 2, 3, 4, 5]);
-console.log('✓ [4/5] Unit test PureZipWriter, MangaUtils, BambiTools, KadokawaTools, FuproTools, InspectorUI đạt');
+
+// 4e. ComicFuzDownloader (chờ __NEXT_DATA__, mã hóa Protobuf web_manga_viewer_2 & chặn fallback sai)
+async function testComicFuzScenario({ pathname, readyAsync, statusOverride = 200, nextProps }) {
+  const requests = [];
+  const uiUpdates = [];
+  let nextReady = !readyAsync;
+  const nextJson = JSON.stringify({ buildId: 'test-build', props: { pageProps: nextProps } });
+  const doc = {
+    body: {},
+    readyState: readyAsync ? 'loading' : 'complete',
+    title: 'Test Manga',
+    getElementById: (id) => (id === '__NEXT_DATA__' && nextReady ? { textContent: nextJson } : null),
+    querySelector: () => null
+  };
+  if (readyAsync) {
+    setTimeout(() => { nextReady = true; doc.readyState = 'complete'; }, 60);
+  }
+  const fakeJpg = new Uint8Array([0xFF, 0xD8, 0xFF, 0xE0, 0, 16]).buffer;
+  const pbText = `\nB/f/test/0.jpeg.enc?h=abc&e=1797692400&ct=1\x1a 00112233445566778899aabbccddeeff"@${'aa'.repeat(32)}(1\n`;
+  const cfCode = readUtf8('scripts/ComicFuzDownloader.user.js');
+  const utilsCode = readUtf8('cores/MangaUtils.js');
+  const ctx = {
+    console: { log: () => {}, warn: () => {}, error: () => {} },
+    setTimeout, clearTimeout, setInterval, clearInterval,
+    TextEncoder, TextDecoder, Uint8Array, Uint16Array, Uint32Array, Int32Array, DataView, ArrayBuffer, Blob, URL,
+    document: doc,
+    location: { href: `https://comic-fuz.com${pathname}`, pathname, search: '' },
+    crypto: { subtle: { importKey: async () => ({}), decrypt: async () => fakeJpg } },
+    createMangaDownloaderUI: () => ({
+      panel: { style: {}, querySelector: () => null },
+      setBusy: () => {},
+      updateProgress: (p) => uiUpdates.push(p)
+    }),
+    GM_xmlhttpRequest: ({ method, url, data, onload }) => {
+      requests.push({ method, url, body: data ? Array.from(data) : null });
+      if (url.includes('api.comic-fuz.com')) {
+        onload?.({ status: statusOverride, responseText: statusOverride === 200 ? pbText : '' });
+      } else {
+        onload?.({ status: 200, response: fakeJpg });
+      }
+    }
+  };
+  ctx.window = ctx.self = ctx.top = ctx.unsafeWindow = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(utilsCode, ctx);
+  vm.runInContext(cfCode, ctx);
+
+  for (let i = 0; i < 40 && uiUpdates.length < 2; i++) {
+    await new Promise(r => setTimeout(r, 25));
+  }
+  return { requests, uiUpdates };
+}
+
+// Cold load /manga/478 ở document-start: đợi __NEXT_DATA__, gọi web_manga_viewer_2 với chapterId tag 4 (0x20)
+const cfManga = await testComicFuzScenario({
+  pathname: '/manga/478',
+  readyAsync: true,
+  nextProps: { manga: { mangaId: 478, mangaName: 'Test' }, viewButton: { chapter: { chapterId: 2865, chapterMainName: 'Ch 1' } } }
+});
+assert.equal(cfManga.requests[0]?.url, 'https://api.comic-fuz.com/v1/web_manga_viewer_2');
+assert.deepEqual(cfManga.requests[0]?.body, [0x0a, 0x02, 0x18, 0x02, 0x10, 0x00, 0x1a, 0x04, 0x08, 0x00, 0x10, 0x00, 0x20, 0xb1, 0x16]);
+assert.equal(cfManga.uiUpdates.at(-1)?.status, 'Sẵn sàng.');
+assert.equal(cfManga.uiUpdates.at(-1)?.format, 'jpg');
+
+// Không fallback sang endpoint cũ khi API trả 403 (tránh che lỗi quyền truy cập)
+const cfForbidden = await testComicFuzScenario({
+  pathname: '/book/viewer/123',
+  readyAsync: false,
+  statusOverride: 403,
+  nextProps: { bookIssueId: 123 }
+});
+assert.equal(cfForbidden.requests.length, 1, 'Không được gọi fallback khi nhận HTTP 403');
+assert.equal(cfForbidden.requests[0]?.url, 'https://api.comic-fuz.com/v1/book_viewer_3');
+assert.equal(cfForbidden.uiUpdates.at(-1)?.status, 'Lỗi: HTTP 403');
+
+console.log('✓ [4/5] Unit test PureZipWriter, MangaUtils, BambiTools, KadokawaTools, FuproTools, InspectorUI, ComicFuzDownloader đạt');
 
 // 5. Kiểm tra link README.md
 const readme = readUtf8('README.md');

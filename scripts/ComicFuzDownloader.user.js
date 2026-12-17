@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Comic-Fuz Universal Downloader
 // @namespace    https://github.com/minh282906/tampermonkey-manga-tools
-// @version      1.0.2
+// @version      1.0.3
 // @description  Tải manga trên Comic-Fuz (comic-fuz.com).
 // @author       anonymous & AI
 // @match        https://comic-fuz.com/*
@@ -149,7 +149,13 @@
     if (viewerMatch) {
       const chapterId = viewerMatch[1];
       const pageProps = nextRoot?.props?.pageProps;
-      const nextCid = Number(pageProps?.chapterId || pageProps?.chapter?.chapterId || 0);
+      const nextCid = Number(
+        pageProps?.chapterId ||
+        pageProps?.chapter?.chapterId ||
+        pageProps?.bookIssueId ||
+        pageProps?.magazineIssueId ||
+        0
+      );
       const isMatchingNextChapter = !nextCid || nextCid === Number(chapterId);
 
       // 1. Ưu tiên bóc tách từ DOM Header nếu có

@@ -74,6 +74,7 @@ Bấm vào link **[Cài đặt]** tương ứng để cài đặt trực tiếp 
 | **Manabanai Downloader**    | 週刊マナバナイ (`manabanai.opinet.jp`)                                                                                                                                                                             |  🟢 Hoạt động  |  [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/ManabanaiDownloader.user.js)   |
 | **Wpb Downloader**       | (`wpb.shueisha.co.jp`)                                                                                                                                                                                          |  🟢 Hoạt động  |    [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/WpbDownloader.user.js)    |
 | **SugoiWeb Downloader**         | 宝島すごい！WEB (`sugoiweb.jp`)                                                                                                                                                                            |  🟢 Hoạt động  |   [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/SugoiWebDownloader.user.js)   |
+| **Shincomi Downloader**         | 小学館 新人コミック大賞 (`shincomi.shogakukan.co.jp`)                                                                                                                                                     |  🟢 Hoạt động  |   [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/ShincomiDownloader.user.js)   |
 
 ---
 
@@ -317,6 +318,7 @@ Bấm vào link **[Cài đặt]** tương ứng để cài đặt trực tiếp 
 - 週刊マナバナイ (`manabanai.opinet.jp`)
 - 秋田書店 (`akitashoten.co.jp`)
 - 最前線 (`sai-zen-sen.jp`)
+- 小学館 新人コミック大賞 (`shincomi.shogakukan.co.jp`)
 
 </details>
 

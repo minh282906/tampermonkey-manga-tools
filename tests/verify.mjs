@@ -403,7 +403,108 @@ assert.equal(cfForbidden.requests.length, 1, 'Không được gọi fallback khi
 assert.equal(cfForbidden.requests[0]?.url, 'https://api.comic-fuz.com/v1/book_viewer_3');
 assert.equal(cfForbidden.uiUpdates.at(-1)?.status, 'Lỗi: HTTP 403');
 
-console.log('✓ [4/5] Unit test PureZipWriter, MangaUtils, BambiTools, KadokawaTools, FuproTools, InspectorUI, ComicFuzDownloader đạt');
+// 4f. ShincomiDownloader (chờ usr_dir/usr_ext/usr_lst ở document-start, đóng gói ZIP chuẩn & không fallback ext)
+async function testShincomiScenario({ pathname, usrDir, usrExt, usrLst, readyAsync, runDownload = false }) {
+  const fetchedUrls = [];
+  const uiUpdates = [];
+  let onDownload = null;
+  let savedZip = null;
+  const doc = {
+    body: {},
+    readyState: readyAsync ? 'loading' : 'complete',
+    title: '第99回｜小学館 新人コミック大賞',
+    querySelector: (sel) => (sel.includes('og:title') ? { getAttribute: () => '第99回　青年部門　大賞「月は僕の心臓の中」悠岡清人(大阪府)' } : null),
+    querySelectorAll: () => []
+  };
+  const fakeJpg = new Uint8Array([0xFF, 0xD8, 0xFF, 0xE0, 0, 16]).buffer;
+  const ctx = {
+    console: { log: () => {}, warn: () => {}, error: () => {} },
+    setTimeout, clearTimeout, setInterval, clearInterval,
+    TextEncoder, TextDecoder, Uint8Array, Uint16Array, Uint32Array, Int32Array, DataView, ArrayBuffer, Blob, URL,
+    document: doc,
+    location: { origin: 'https://shincomi.shogakukan.co.jp', href: `https://shincomi.shogakukan.co.jp${pathname}`, pathname },
+    PureZipWriter: class {
+      constructor() { this.files = []; }
+      addFile(name, data) { this.files.push({ name, data }); }
+      download(name) { savedZip = { name, files: this.files.map(f => f.name) }; }
+    },
+    createMangaDownloaderUI: (cfg) => {
+      onDownload = cfg.onDownload;
+      return {
+        panel: { style: {}, querySelector: () => null },
+        setBusy: () => {},
+        updateProgress: (p) => uiUpdates.push(p)
+      };
+    },
+    GM_xmlhttpRequest: ({ url, onload }) => {
+      fetchedUrls.push(url);
+      onload?.({ status: 200, response: fakeJpg });
+    }
+  };
+  if (!readyAsync) {
+    if (usrDir !== undefined) ctx.usr_dir = usrDir;
+    if (usrExt !== undefined) ctx.usr_ext = usrExt;
+    if (usrLst !== undefined) ctx.usr_lst = usrLst;
+  } else {
+    setTimeout(() => {
+      if (usrDir !== undefined) ctx.usr_dir = usrDir;
+      if (usrExt !== undefined) ctx.usr_ext = usrExt;
+      if (usrLst !== undefined) ctx.usr_lst = usrLst;
+      doc.readyState = 'complete';
+    }, 60);
+  }
+  ctx.window = ctx.self = ctx.top = ctx.unsafeWindow = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(readUtf8('cores/MangaUtils.js'), ctx);
+  vm.runInContext(readUtf8('scripts/ShincomiDownloader.user.js'), ctx);
+
+  for (let i = 0; i < 40 && uiUpdates.length < 2; i++) {
+    await new Promise(r => setTimeout(r, 25));
+  }
+  if (runDownload && onDownload) {
+    await onDownload();
+  }
+  return { fetchedUrls, uiUpdates, savedZip };
+}
+
+const scNew = await testShincomiScenario({
+  pathname: '/viewer/99/02/302.html',
+  usrDir: '/viewer/99/02/302/',
+  usrExt: '.jpg',
+  usrLst: 32,
+  readyAsync: true,
+  runDownload: true
+});
+assert.equal(scNew.fetchedUrls[0], 'https://shincomi.shogakukan.co.jp/viewer/99/02/302/1.jpg');
+assert.equal(scNew.uiUpdates.find(u => u.status === 'Sẵn sàng.')?.total, 32);
+assert.equal(scNew.savedZip?.name, '月は僕の心臓の中 - 第99回　青年部門　大賞.zip');
+assert.equal(scNew.savedZip?.files.length, 33);
+assert.equal(scNew.savedZip?.files[0], '99_02_302.txt');
+assert.equal(scNew.savedZip?.files[1], '001.jpg');
+assert.equal(scNew.savedZip?.files.at(-1), '032.jpg');
+
+const scOld = await testShincomiScenario({
+  pathname: '/viewer/95/04/201.html',
+  usrDir: '/eximages/viewer/95/04/201/',
+  usrExt: '.jpg',
+  usrLst: 36,
+  readyAsync: false
+});
+assert.equal(scOld.fetchedUrls[0], 'https://shincomi.shogakukan.co.jp/eximages/viewer/95/04/201/1.jpg');
+assert.equal(scOld.uiUpdates.at(-1)?.total, 36);
+
+// Tuyệt đối không fallback sang .jpg nếu thiếu usr_ext
+const scMissingExt = await testShincomiScenario({
+  pathname: '/viewer/99/02/302.html',
+  usrDir: '/viewer/99/02/302/',
+  usrExt: undefined,
+  usrLst: 32,
+  readyAsync: false
+});
+assert.equal(scMissingExt.fetchedUrls.length, 0);
+assert.match(scMissingExt.uiUpdates.at(-1)?.status || '', /Không tìm thấy thông số ảnh/);
+
+console.log('✓ [4/5] Unit test PureZipWriter, MangaUtils, BambiTools, KadokawaTools, FuproTools, InspectorUI, ComicFuzDownloader, ShincomiDownloader đạt');
 
 // 5. Kiểm tra link README.md
 const readme = readUtf8('README.md');

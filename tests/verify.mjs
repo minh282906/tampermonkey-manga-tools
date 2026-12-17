@@ -181,21 +181,27 @@ if (hasMd) {
     const remoteCalls = [];
     const ctx2 = loadScriptInSandbox('MangaDownloader.user.js', {
       location: { href: `https://${hostname}/`, hostname },
-      GM_xmlhttpRequest: ({ url }) => { remoteCalls.push(url); },
+      GM_xmlhttpRequest: ({ url, onload }) => {
+        remoteCalls.push(url);
+        if (url.includes('api.github.com')) {
+          onload?.({ status: 200, responseText: JSON.stringify({ sha: 'abcdef1234567' }) });
+        }
+      },
       GM_getValue: (k, def = null) => {
         if (k === cacheEntry[0]) {
           return JSON.stringify({ sha: 'abcdef1', code: 'globalThis.__cachedRan = true;' });
         }
         if (k === 'manga_tools_sha') return 'abcdef1';
-        if (k === 'manga_tools_sha_time') return String(Date.now());
         return def;
       },
       GM_setValue: () => {},
       sessionStorage: { getItem: () => null, setItem: () => {} },
       document: { getElementById: () => null, addEventListener: () => {} }
     });
+    await new Promise(r => setTimeout(r, 0));
     assert.equal(ctx2.__cachedRan, true, `Cache 0ms không chạy cho ${hostname}`);
-    assert.equal(remoteCalls.length, 0, `Không được gọi mạng thừa khi SHA cache còn hạn (${hostname})`);
+    assert.equal(remoteCalls.length, 1, `Chỉ gọi 1 request kiểm tra SHA mới cho ${hostname}`);
+    assert.ok(remoteCalls[0].includes('api.github.com'), `Không được tải lại bundle CDN khi SHA khớp (${hostname})`);
   }
 
   await testLoaderHost('comics.comici.jp', 'Comici%2BDownloader.user.js');

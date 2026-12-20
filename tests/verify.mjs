@@ -221,7 +221,7 @@ if (hasMd || hasIml) {
   console.log('✓ [2/5] Bỏ qua MangaDownloader/InspectorMasterLocal (gitignored trên CI)');
 }
 
-// 3. Kiểm tra header 59 script lẻ
+// 3. Kiểm tra header toàn bộ script lẻ
 const coreAndDecoderNames = new Set([
   ...walkJs('cores').map(p => path.basename(p)),
   ...walkJs('decoders').map(p => path.basename(p))
@@ -233,7 +233,8 @@ const coreSymbolToFile = [
   ['MangaUtils', 'MangaUtils.js']
 ];
 
-for (const rel of walkJs('scripts')) {
+const scriptPaths = walkJs('scripts');
+for (const rel of scriptPaths) {
   const base = path.basename(rel);
   const txt = readUtf8(rel);
   const [hdr, body] = txt.split('// ==/UserScript==');
@@ -261,7 +262,7 @@ for (const rel of walkJs('scripts')) {
     }
   }
 }
-console.log(`✓ [3/5] Header 59/59 script lẻ đầy đủ (@version, @match, @updateURL, @require)`);
+console.log(`✓ [3/5] Header ${scriptPaths.length}/${scriptPaths.length} script lẻ đầy đủ (@version, @match, @updateURL, @require)`);
 
 // 4. Unit test lõi PureZipWriter, MangaUtils, BambiTools, KadokawaTools, FuproTools, InspectorUI
 // 4a. PureZipWriter
@@ -510,7 +511,174 @@ const scMissingExt = await testShincomiScenario({
 assert.equal(scMissingExt.fetchedUrls.length, 0);
 assert.match(scMissingExt.uiUpdates.at(-1)?.status || '', /Không tìm thấy thông số ảnh/);
 
-console.log('✓ [4/5] Unit test PureZipWriter, MangaUtils, BambiTools, KadokawaTools, FuproTools, InspectorUI, ComicFuzDownloader, ShincomiDownloader đạt');
+// 4g. LulumiruTools & LulumiruInspector (Seedrandom 50px Micro-Tiles + bóc tách RSC Next.js)
+const luluCtx = loadScriptInSandbox('decoders/LulumiruTools.js');
+const LT = luluCtx.LulumiruTools;
+const sampleLuluUrl = 'https://pcm.kakaocdn.net/dna/DHU5U/btqYxaKG57q/329T19CPQNMXBKB6GIFB0R/i00022.jpg?credential=4ggejDuJPPXMt5QR0LkfXOO2OCuoiXMt&expires=1797789600&signature=E5EKK%2F8Zde5vkPXxsPtQ5BjlSoE%3D';
+const luluSeed = LT.computeSeed(sampleLuluUrl);
+assert.equal(luluSeed, 'BKB6GIFB0R329T19CPQNMX');
+const luluGeom = LT.calculateCoords(844, 1200, luluSeed, 50);
+assert.equal(luluGeom.totalTiles, 408);
+assert.equal(luluGeom.groupsCount, 2);
+assert.equal(luluGeom.coords.length, 408);
+assert.equal(new Set(luluGeom.coords.map(c => `${c.srcX},${c.srcY}`)).size, 408);
+
+// Test parse RSC script + preview LulumiruInspector
+const rscEscapedScript = String.raw`self.__next_f.push([1,"d:[\"$\",\"$L3c\",null,{\"state\":{\"queries\":[{\"state\":{\"data\":{\"success\":true,\"status\":0,\"data\":{\"bookmarked_at\":null,\"product_id\":57853,\"episode_id\":2009236,\"is_scrambled\":\"Y\",\"img\":[{\"path\":\"//pcm.kakaocdn.net/dna/DHU5U/btqYxaKG57q/329T19CPQNMXBKB6GIFB0R/i00022.jpg?credential=abc\u0026expires=1797789600\u0026signature=xyz\",\"width\":844,\"height\":1200}]}}}}]}}]\n"])`;
+let createdInspCfg = null;
+const drawCalls = [];
+const mockCanvasFactory = () => ({
+  width: 0, height: 0,
+  getContext: () => ({
+    imageSmoothingEnabled: true,
+    drawImage: (...args) => drawCalls.push(args),
+    strokeRect: () => {}
+  })
+});
+const luluInspCtx = {
+  console: { log: () => {}, warn: () => {}, error: () => {} },
+  setTimeout, clearTimeout, setInterval: () => 0, clearInterval: () => {},
+  TextEncoder, TextDecoder, Uint8Array, Uint16Array, Uint32Array, Int32Array, DataView, ArrayBuffer, Blob, URL,
+  LulumiruTools: LT,
+  location: { origin: 'https://lulumiru.com', pathname: '/viewer/57853/3274151', search: '?use_type=FR01', href: 'https://lulumiru.com/viewer/57853/3274151?use_type=FR01' },
+  document: {
+    body: {}, readyState: 'complete',
+    scripts: [{ textContent: rscEscapedScript }],
+    getElementById: () => null,
+    createElement: (tag) => (tag === 'canvas' ? mockCanvasFactory() : {})
+  },
+  createInspectorUI: (cfg) => { createdInspCfg = cfg; },
+  GM_xmlhttpRequest: ({ onload }) => {
+    onload?.({ status: 200, response: new Uint8Array([0xFF, 0xD8, 0xFF, 0xE0, 0, 16]).buffer });
+  }
+};
+luluInspCtx.window = luluInspCtx.self = luluInspCtx.top = luluInspCtx.unsafeWindow = luluInspCtx;
+luluInspCtx.MangaUtils = loadScriptInSandbox('cores/MangaUtils.js', {
+  GM_xmlhttpRequest: luluInspCtx.GM_xmlhttpRequest,
+  loadImage: undefined
+}).MangaUtils;
+luluInspCtx.MangaUtils.loadImage = async () => ({ naturalWidth: 844, naturalHeight: 1200, width: 844, height: 1200 });
+vm.createContext(luluInspCtx);
+vm.runInContext(readUtf8('tools/LulumiruInspector.user.js'), luluInspCtx);
+for (let i = 0; i < 20 && !createdInspCfg; i++) await new Promise(r => setTimeout(r, 20));
+assert.ok(createdInspCfg, 'LulumiruInspector phải khởi tạo InspectorUI từ RSC script');
+assert.equal(createdInspCfg.totalPages, 1);
+let previewOut = null;
+await createdInspCfg.onPreview(1, (res) => { previewOut = res; }, (e) => { throw new Error(e); });
+assert.equal(previewOut.rawW, 844);
+assert.equal(previewOut.rawH, 1200);
+assert.equal(previewOut.rawExt, 'JPG');
+assert.equal(drawCalls.length, 409); // 408 tiles vào sharpCanvas + 1 lần vẽ sang visualCanvas
+
+// 4h. LulumiruDownloader (khóa đúng episode_id trên URL, loại tag rác, đặt tên [Series] - 1巻.zip)
+const rscMultiScript = String.raw`self.__next_f.push([1,"{\"queries\":[{\"state\":{\"data\":{\"data\":{\"bookmarked_at\":null,\"ticket_type\":\"TR01\",\"product_id\":57853,\"episode_id\":2009236,\"is_scrambled\":\"Y\",\"img\":[{\"path\":\"//pcm.kakaocdn.net/dna/old/t/c/i00001.jpg?expires=1797789600\",\"width\":844,\"height\":1200}]}}}},{\"state\":{\"data\":{\"data\":{\"bookmarked_at\":null,\"ticket_type\":\"CP01\",\"product_id\":57853,\"episode_id\":3274151,\"is_scrambled\":\"Y\",\"img\":[{\"path\":\"//pcm.kakaocdn.net/dna/DHU5U/btqYxaKG57q/329T19CPQNMXBKB6GIFB0R/i00001.jpg?expires=1797789600\",\"width\":844,\"height\":1200},{\"path\":\"//pcm.kakaocdn.net/dna/DHU5U/btqYxaKG57q/329T19CPQNMXBKB6GIFB0R/i00002.jpg?expires=1797789600\",\"width\":844,\"height\":1200}],\"episode\":{\"episode_type\":\"V\",\"order_value\":1,\"title\":\"息できないのは君のせい【電子限定かきおろし＆おまけ付】 (期間限定無料)\"},\"product\":{\"title\":\"息できないのは君のせい\"}}}}}]"])`;
+const dlUiUpdates = [];
+let dlOnDownload = null;
+let luluSavedZip = null;
+const dlCanvasDraws = [];
+const luluDlCtx = {
+  console: { log: () => {}, warn: () => {}, error: () => {} },
+  setTimeout, clearTimeout, setInterval: () => 0, clearInterval: () => {},
+  TextEncoder, TextDecoder, Uint8Array, Uint16Array, Uint32Array, Int32Array, DataView, ArrayBuffer, Blob, URL,
+  LulumiruTools: LT,
+  location: { origin: 'https://lulumiru.com', pathname: '/viewer/57853/3274151', search: '?use_type=FR01', href: 'https://lulumiru.com/viewer/57853/3274151?use_type=FR01' },
+  document: {
+    body: {}, readyState: 'complete',
+    title: '「息できないのは君のせい:1巻」 ビューア | BL純度100%の電子書店「ルルミル」',
+    scripts: [{ textContent: rscMultiScript }],
+    createElement: (tag) => (tag === 'canvas' ? {
+      width: 0, height: 0,
+      getContext: () => ({ drawImage: (...a) => dlCanvasDraws.push(a) }),
+      toBlob: (cb) => cb(new Blob([new Uint8Array([0x89, 0x50, 0x4E, 0x47])]))
+    } : {})
+  },
+  PureZipWriter: class {
+    constructor() { this.files = []; }
+    addFile(name, data) { this.files.push({ name, data }); }
+    download(name) { luluSavedZip = { name, files: this.files.map(f => f.name) }; }
+  },
+  createMangaDownloaderUI: (cfg) => {
+    dlOnDownload = cfg.onDownload;
+    return {
+      panel: { style: {}, querySelector: () => null },
+      jpgInput: { checked: false },
+      setBusy: () => {},
+      updateProgress: (p) => dlUiUpdates.push(p)
+    };
+  },
+  GM_xmlhttpRequest: ({ onload }) => {
+    onload?.({ status: 200, response: new Uint8Array([0xFF, 0xD8, 0xFF, 0xE0, 0, 16]).buffer });
+  }
+};
+luluDlCtx.window = luluDlCtx.self = luluDlCtx.top = luluDlCtx.unsafeWindow = luluDlCtx;
+luluDlCtx.MangaUtils = loadScriptInSandbox('cores/MangaUtils.js', {
+  GM_xmlhttpRequest: luluDlCtx.GM_xmlhttpRequest
+}).MangaUtils;
+luluDlCtx.MangaUtils.loadImage = async () => ({ naturalWidth: 844, naturalHeight: 1200, width: 844, height: 1200 });
+vm.createContext(luluDlCtx);
+vm.runInContext(readUtf8('scripts/LulumiruDownloader.user.js'), luluDlCtx);
+for (let i = 0; i < 40 && !dlUiUpdates.some(u => u.status === 'Sẵn sàng.'); i++) {
+  await new Promise(r => setTimeout(r, 25));
+}
+assert.equal(dlUiUpdates.find(u => u.status === 'Sẵn sàng.')?.total, 2, 'Phải khớp đúng episode 3274151 (2 trang) chứ không phải 2009236');
+await dlOnDownload();
+assert.equal(luluSavedZip?.name, '息できないのは君のせい - 1巻.zip');
+assert.deepEqual(luluSavedZip?.files, ['3274151.txt', '001.png', '002.png']);
+assert.equal(dlCanvasDraws.length, 816); // 408 ô x 2 trang
+
+// Kiểm tra SPA fetch hook lưu vào Map theo parsed.episode_id (kể cả khi fetch chạy trước khi URL đổi)
+let routeCb = null;
+const spaUiUpdates = [];
+const spaPayloadNext = JSON.stringify({
+  success: true, status: 0,
+  data: {
+    bookmarked_at: null, product_id: 57853, episode_id: 3274152, is_scrambled: 'Y',
+    img: [{ path: '//pcm.kakaocdn.net/dna/DHU5U/btqYxaKG57q/329T19CPQNMXBKB6GIFB0R/i00001.jpg?expires=1797789600', width: 844, height: 1200 }],
+    episode: { episode_type: 'V', order_value: 2, title: '2巻' },
+    product: { title: '息できないのは君のせい' }
+  }
+});
+let spaHtmlFetchCalls = 0;
+const spaCtx = {
+  console: { log: () => {}, warn: () => {}, error: () => {} },
+  setTimeout, clearTimeout, setInterval: () => 0, clearInterval: () => {},
+  TextEncoder, TextDecoder, Uint8Array, Uint16Array, Uint32Array, Int32Array, DataView, ArrayBuffer, Blob, URL,
+  LulumiruTools: LT,
+  location: { origin: 'https://lulumiru.com', pathname: '/viewer/57853/3274151', search: '?use_type=FR01', href: 'https://lulumiru.com/viewer/57853/3274151?use_type=FR01' },
+  document: { body: {}, readyState: 'complete', title: '...', scripts: [{ textContent: rscMultiScript }] },
+  fetch: async (u) => {
+    if (String(u).includes('_rsc=1')) {
+      return { ok: true, clone() { return { text: async () => spaPayloadNext }; } };
+    }
+    spaHtmlFetchCalls++;
+    return { ok: false };
+  },
+  initRouteWatcher: (cb) => { routeCb = cb; },
+  createMangaDownloaderUI: () => ({
+    panel: { style: {}, querySelector: () => null },
+    jpgInput: { checked: false },
+    setBusy: () => {},
+    updateProgress: (p) => spaUiUpdates.push(p)
+  }),
+  GM_xmlhttpRequest: () => {}
+};
+spaCtx.window = spaCtx.self = spaCtx.top = spaCtx.unsafeWindow = spaCtx;
+vm.createContext(spaCtx);
+vm.runInContext(readUtf8('scripts/LulumiruDownloader.user.js'), spaCtx);
+for (let i = 0; i < 20 && !spaUiUpdates.some(u => u.status === 'Sẵn sàng.'); i++) await new Promise(r => setTimeout(r, 20));
+// Next.js gọi fetch ?_rsc=1 trong lúc location.pathname vẫn đang là 3274151
+await spaCtx.fetch('https://lulumiru.com/viewer/57853/3274151?_rsc=1');
+await new Promise(r => setTimeout(r, 10));
+// Sau đó URL mới đổi sang 3274152 -> phải dùng ngay cache Map theo episode_id, không gọi HTML fallback
+spaCtx.location.pathname = '/viewer/57853/3274152';
+spaCtx.location.href = 'https://lulumiru.com/viewer/57853/3274152?use_type=FR01';
+routeCb(spaCtx.location.href);
+for (let i = 0; i < 30 && spaUiUpdates.at(-1)?.total !== 1; i++) await new Promise(r => setTimeout(r, 20));
+assert.equal(spaUiUpdates.at(-1)?.status, 'Sẵn sàng.');
+assert.equal(spaUiUpdates.at(-1)?.total, 1);
+assert.equal(spaHtmlFetchCalls, 0, 'Không được gọi fallback fetch HTML khi fetch hook đã bắt được episode_id');
+
+console.log('✓ [4/5] Unit test PureZipWriter, MangaUtils, BambiTools, KadokawaTools, FuproTools, InspectorUI, ComicFuzDownloader, ShincomiDownloader, LulumiruTools đạt');
 
 // 5. Kiểm tra link README.md
 const readme = readUtf8('README.md');

@@ -75,6 +75,7 @@ Bấm vào link **[Cài đặt]** tương ứng để cài đặt trực tiếp 
 | **Wpb Downloader**       | (`wpb.shueisha.co.jp`)                                                                                                                                                                                          |  🟢 Hoạt động  |    [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/WpbDownloader.user.js)    |
 | **SugoiWeb Downloader**         | 宝島すごい！WEB (`sugoiweb.jp`)                                                                                                                                                                            |  🟢 Hoạt động  |   [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/SugoiWebDownloader.user.js)   |
 | **Shincomi Downloader**         | 小学館 新人コミック大賞 (`shincomi.shogakukan.co.jp`)                                                                                                                                                     |  🟢 Hoạt động  |   [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/ShincomiDownloader.user.js)   |
+| **Lulumiru Downloader**         | ルルミル (`lulumiru.com`)                                                                                                                                                                                  |  🟢 Hoạt động  |   [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/LulumiruDownloader.user.js)   |
 
 ---
 
@@ -319,6 +320,7 @@ Bấm vào link **[Cài đặt]** tương ứng để cài đặt trực tiếp 
 - 秋田書店 (`akitashoten.co.jp`)
 - 最前線 (`sai-zen-sen.jp`)
 - 小学館 新人コミック大賞 (`shincomi.shogakukan.co.jp`)
+- ルルミル (`lulumiru.com`)
 
 </details>
 

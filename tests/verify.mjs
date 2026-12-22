@@ -678,7 +678,134 @@ assert.equal(spaUiUpdates.at(-1)?.status, 'Sẵn sàng.');
 assert.equal(spaUiUpdates.at(-1)?.total, 1);
 assert.equal(spaHtmlFetchCalls, 0, 'Không được gọi fallback fetch HTML khi fetch hook đã bắt được episode_id');
 
-console.log('✓ [4/5] Unit test PureZipWriter, MangaUtils, BambiTools, KadokawaTools, FuproTools, InspectorUI, ComicFuzDownloader, ShincomiDownloader, LulumiruTools đạt');
+// 4i. Kiểm tra SixBMangaDownloader (oneshot zoom 2048px + provisional retry + SPA series spread)
+const avifMagic = new Uint8Array([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 0x61, 0x76, 0x69, 0x66]).buffer;
+const sixOneshotSession = {
+  id: '01MAE9YX0GWTQPV6G38JDF9T92',
+  work: { id: '01M8ZW1QWQZ659CFGRCE3Y85Z1', title: '解夏', kind: 'oneshot' },
+  chapter: { id: '01M8ZW1QWZ0XRSZGW5NWXNZ4GV', chapter_number: 1, number_label: '第1話', subtitle: null },
+  images: {
+    base_url: 'https://file.6b-manga.com/c/test1/',
+    signature_query: 'Policy=p1&Key-Pair-Id=k1',
+    expires_at: new Date(Date.now() + 3600 * 1000).toISOString(),
+    formats: ['avif', 'webp'],
+    editions: { everyday: { path: 'everyday', width: 1080 }, zoom: { path: 'zoom', width: 2048 } },
+    url_template: '{base_url}{edition}/{format}/{file}.{format}?{signature_query}'
+  },
+  manifest: {
+    pages: [
+      { page: '001', kind: 'content', files: { whole: '001' }, everyday: { width: 1080, height: 1536 }, zoom: { width: 2048, height: 2912 } },
+      { page: 'ad1', kind: 'ad_slot', files: {} }
+    ]
+  }
+};
+const sixSeriesSession = {
+  id: '01MAEA34V562AKEZ8K79G84PXV',
+  work: { id: '01M8ZW0SS7D1EX5MR3G6GQ0Q4M', title: '惡食とメロウ', kind: 'series' },
+  chapter: { id: '01M8ZW0SSH44DRQHWM7YEP6Q6N', chapter_number: 1, number_label: '第1話', subtitle: '惡食とメロウ' },
+  images: {
+    base_url: 'https://file.6b-manga.com/c/test2/',
+    signature_query: 'Policy=p2&Key-Pair-Id=k1',
+    expires_at: new Date(Date.now() + 3600 * 1000).toISOString(),
+    formats: ['avif', 'webp'],
+    editions: { everyday: { path: 'everyday', width: 1080 }, zoom: { path: 'zoom', width: 2048 } },
+    url_template: '{base_url}{edition}/{format}/{file}.{format}?{signature_query}'
+  },
+  manifest: {
+    pages: [
+      { page: '001', kind: 'content', spread: false, files: { whole: '001' }, everyday: { width: 1080, height: 1536 }, zoom: { width: 2048, height: 2912 } },
+      { page: '002', kind: 'content', spread: true, files: { whole: '002-003' }, everyday: { width: 2160, height: 1536 }, zoom: { width: 4096, height: 2912 } }
+    ]
+  }
+};
+
+let sixRouteCb = null;
+let sixOnDownload = null;
+let sixSavedZip = null;
+let sixProvisionalCalled = false;
+let sixSeriesDirectPostCalls = 0;
+const sixUiUpdates = [];
+const sixFetchedImageUrls = [];
+const sixCtx = {
+  console: { log: () => {}, warn: () => {}, error: () => {} },
+  setTimeout, clearTimeout, setInterval: () => 0, clearInterval: () => {},
+  Uint8Array, Blob, URL,
+  location: { origin: 'https://6b-manga.com', pathname: '/read/01M8ZW1QWZ0XRSZGW5NWXNZ4GV', href: 'https://6b-manga.com/read/01M8ZW1QWZ0XRSZGW5NWXNZ4GV' },
+  document: { body: {}, readyState: 'complete', title: '6B' },
+  fetch: async (u) => {
+    const urlStr = String(u);
+    if (urlStr.includes('/provisional-users')) {
+      sixProvisionalCalled = true;
+      return { ok: true, status: 201, json: async () => ({ status: 'provisional' }), clone() { return this; } };
+    }
+    if (urlStr.includes('01M8ZW1QWZ0XRSZGW5NWXNZ4GV/reading-sessions')) {
+      if (!sixProvisionalCalled) {
+        return { ok: false, status: 401, json: async () => ({}), clone() { return this; } };
+      }
+      return { ok: true, status: 201, json: async () => sixOneshotSession, clone() { return this; } };
+    }
+    if (urlStr.includes('01M8ZW0SSH44DRQHWM7YEP6Q6N/reading-sessions')) {
+      sixSeriesDirectPostCalls++;
+      return { ok: true, status: 201, json: async () => sixSeriesSession, clone() { return this; } };
+    }
+    return { ok: false, status: 404, json: async () => ({}), clone() { return this; } };
+  },
+  initRouteWatcher: (cb) => { sixRouteCb = cb; },
+  PureZipWriter: class {
+    constructor() { this.files = []; }
+    addFile(name, data) { this.files.push({ name, data }); }
+    download(name) { sixSavedZip = { name, files: this.files.map(f => f.name) }; }
+  },
+  createMangaDownloaderUI: (cfg) => {
+    sixOnDownload = cfg.onDownload;
+    return {
+      panel: { style: {}, querySelector: () => null },
+      jpgInput: { checked: false },
+      setBusy: () => {},
+      updateProgress: (p) => sixUiUpdates.push(p)
+    };
+  },
+  GM_xmlhttpRequest: ({ url, onload }) => {
+    sixFetchedImageUrls.push(url);
+    onload?.({ status: 200, response: avifMagic });
+  }
+};
+sixCtx.window = sixCtx.self = sixCtx.top = sixCtx.unsafeWindow = sixCtx;
+sixCtx.MangaUtils = loadScriptInSandbox('cores/MangaUtils.js', { GM_xmlhttpRequest: sixCtx.GM_xmlhttpRequest }).MangaUtils;
+vm.createContext(sixCtx);
+vm.runInContext(readUtf8('scripts/SixBMangaDownloader.user.js'), sixCtx);
+for (let i = 0; i < 120 && !sixUiUpdates.some(u => u.status === 'Sẵn sàng.'); i++) {
+  await new Promise(r => setTimeout(r, 25));
+}
+const sixReady1 = sixUiUpdates.find(u => u.status === 'Sẵn sàng.');
+assert.equal(sixReady1?.total, 1, '6B phải lọc bỏ ad_slot và đếm đúng 1 trang');
+assert.equal(sixReady1?.format, 'avif', '6B phải nhận diện Magic Bytes AVIF');
+assert.ok(sixFetchedImageUrls[0]?.includes('/zoom/avif/001.avif'), '6B phải ưu tiên bản zoom (2048px)');
+await sixOnDownload();
+assert.equal(sixSavedZip?.name, '解夏.zip');
+assert.deepEqual(sixSavedZip?.files, ['01M8ZW1QWZ0XRSZGW5NWXNZ4GV.txt', '001.avif']);
+
+// Chuyển sang bộ series qua SPA hook fetch của trang trước khi đổi URL
+await sixCtx.fetch('https://6b-manga.com/api/v1/chapters/01M8ZW0SSH44DRQHWM7YEP6Q6N/reading-sessions', {
+  method: 'POST',
+  headers: { 'x-app-version': '202612220620' }
+});
+const callsBeforeSpa = sixSeriesDirectPostCalls;
+await new Promise(r => setTimeout(r, 10));
+sixCtx.location.pathname = '/read/01M8ZW0SSH44DRQHWM7YEP6Q6N';
+sixCtx.location.href = 'https://6b-manga.com/read/01M8ZW0SSH44DRQHWM7YEP6Q6N';
+sixRouteCb(sixCtx.location.href);
+for (let i = 0; i < 40 && sixUiUpdates.at(-1)?.total !== 2; i++) {
+  await new Promise(r => setTimeout(r, 25));
+}
+assert.equal(sixUiUpdates.at(-1)?.status, 'Sẵn sàng.');
+assert.equal(sixSeriesDirectPostCalls, callsBeforeSpa, '6B không được POST lặp khi fetch hook đã bắt được reading-sessions');
+await sixOnDownload();
+assert.equal(sixSavedZip?.name, '惡食とメロウ - 第1話.zip');
+assert.deepEqual(sixSavedZip?.files, ['01M8ZW0SSH44DRQHWM7YEP6Q6N.txt', '001.avif', '002.avif']);
+assert.ok(sixFetchedImageUrls.some(u => u.includes('/zoom/avif/002-003.avif')), '6B phải tải đúng file spread 002-003 ở bản zoom');
+
+console.log('✓ [4/5] Unit test PureZipWriter, MangaUtils, BambiTools, KadokawaTools, FuproTools, InspectorUI, ComicFuzDownloader, ShincomiDownloader, LulumiruTools, SixBMangaDownloader đạt');
 
 // 5. Kiểm tra link README.md
 const readme = readUtf8('README.md');

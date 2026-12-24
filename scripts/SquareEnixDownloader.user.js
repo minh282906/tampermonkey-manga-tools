@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Square Enix Universal Downloader
 // @namespace    https://github.com/minh282906/tampermonkey-manga-tools
-// @version      3.0.1
+// @version      3.0.2
 // @icon         https://magazine.jp.square-enix.com/favicon.ico
 // @description  Tải manga trên toàn bộ hệ sinh thái Square Enix (Gangan ONLINE, Manga UP, Shounen Gangan, GFantasy, Young Gangan, Big Gangan, Gangan Joker, ComiWeb, MANGA UP! Global).
 // @author       anonymous & AI
@@ -782,7 +782,7 @@
       return;
     }
     const ui = getUI();
-    if (ui?.panel) {
+    if (ui?.panel && DOC.body) {
       ui.panel.style.display = "block";
       if (!DOC.body.contains(ui.panel)) DOC.body.appendChild(ui.panel);
     }
@@ -846,6 +846,7 @@
         throw new Error("Không thể nhận diện Magic Bytes ảnh.");
       }
       if (ui) {
+        ensureUIPresence();
         ui.updateProgress({
           completed: 0,
           total: data.pages.length,
@@ -857,6 +858,7 @@
     } catch (e) {
       console.error("[sqex-dl] Boot error:", e);
       if (ui) {
+        ensureUIPresence();
         ui.updateProgress({ status: "Lỗi: " + (e?.message || "không thể tải trang.") });
         ui.setBusy(true);
       }
@@ -895,5 +897,19 @@
       boot();
     });
   }
+  // Giữ panel không bị nháy/mất khi Next.js hydrate lại document.body (gắn lại ngay trong microtask trước khi vẽ frame)
+  const uiObserver = typeof MutationObserver === "function" ? new MutationObserver(() => ensureUIPresence()) : null;
+  if (uiObserver && DOC.documentElement) {
+    uiObserver.observe(DOC.documentElement, { childList: true, subtree: false });
+  }
+  const origEnsureUIPresence = ensureUIPresence;
+  let observedBody = null;
+  ensureUIPresence = function() {
+    origEnsureUIPresence();
+    if (uiObserver && DOC.body && DOC.body !== observedBody) {
+      observedBody = DOC.body;
+      uiObserver.observe(DOC.body, { childList: true });
+    }
+  };
   boot();
 })();

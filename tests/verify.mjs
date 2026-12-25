@@ -207,6 +207,8 @@ if (hasMd) {
   await testLoaderHost('comics.comici.jp', 'Comici%2BDownloader.user.js');
   await testLoaderHost('comici.jp', 'ComiciJPDownloader.user.js');
   await testLoaderHost('www.s-manga.net', 'SpeedBinbDownloader.user.js');
+  await testLoaderHost('zeus.alphapolis.co.jp', 'ZeusAlphapolisDownloader.user.js');
+  await testLoaderHost('www.alphapolis.co.jp', 'AlphapolisDownloader.user.js');
 }
 
 if (hasIml) {
@@ -805,7 +807,300 @@ assert.equal(sixSavedZip?.name, '惡食とメロウ - 第1話.zip');
 assert.deepEqual(sixSavedZip?.files, ['01M8ZW0SSH44DRQHWM7YEP6Q6N.txt', '001.avif', '002.avif']);
 assert.ok(sixFetchedImageUrls.some(u => u.includes('/zoom/avif/002-003.avif')), '6B phải tải đúng file spread 002-003 ở bản zoom');
 
-console.log('✓ [4/5] Unit test PureZipWriter, MangaUtils, BambiTools, KadokawaTools, FuproTools, InspectorUI, ComicFuzDownloader, ShincomiDownloader, LulumiruTools, SixBMangaDownloader đạt');
+// 4j-4o. Kiểm tra 6 script CDN Direct mới (Torch, SHURO, Comic Essay, Manga-5, DAYS NEO, Denno Mavo)
+const jpgMagic = new Uint8Array([0xFF, 0xD8, 0xFF, 0xE0, 0, 16]).buffer;
+const pngMagic = new Uint8Array([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]).buffer;
+
+async function testDirectDownloader({ scriptPath, url, docExtras, fetchImpl, gmBuf, expectedZip, expectedFiles }) {
+  let onDownload = null;
+  let savedZip = null;
+  const uiUpdates = [];
+  const u = new URL(url);
+  const ctx = {
+    console: { log: () => {}, warn: () => {}, error: () => {} },
+    setTimeout, clearTimeout, setInterval: () => 0, clearInterval: () => {},
+    TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, Blob, URL,
+    location: { origin: u.origin, pathname: u.pathname, search: u.search, href: u.href, hostname: u.hostname },
+    document: { body: {}, readyState: 'complete', title: '', querySelector: () => null, querySelectorAll: () => [], ...docExtras },
+    fetch: fetchImpl || (async () => ({ ok: false, status: 404 })),
+    PureZipWriter: class {
+      constructor() { this.files = []; }
+      addFile(name, data) { this.files.push({ name, data }); }
+      download(name) { savedZip = { name, files: this.files.map(f => f.name) }; }
+    },
+    createMangaDownloaderUI: (cfg) => {
+      onDownload = cfg.onDownload;
+      return { panel: { style: {}, querySelector: () => null }, jpgInput: { checked: false }, setBusy: () => {}, updateProgress: (p) => uiUpdates.push(p) };
+    },
+    GM_xmlhttpRequest: ({ url: reqUrl, onload }) => {
+      const resp = typeof gmBuf === 'function' ? gmBuf(reqUrl) : gmBuf;
+      onload?.({ status: 200, response: resp });
+    }
+  };
+  ctx.window = ctx.self = ctx.top = ctx.unsafeWindow = ctx;
+  ctx.MangaUtils = loadScriptInSandbox('cores/MangaUtils.js', { GM_xmlhttpRequest: ctx.GM_xmlhttpRequest }).MangaUtils;
+  vm.createContext(ctx);
+  vm.runInContext(readUtf8(scriptPath), ctx);
+  for (let i = 0; i < 60 && !uiUpdates.some(x => x.status === 'Sẵn sàng.'); i++) {
+    await new Promise(r => setTimeout(r, 20));
+  }
+  const ready = uiUpdates.find(x => x.status === 'Sẵn sàng.');
+  assert.ok(ready, `${scriptPath} phải đạt trạng thái Sẵn sàng`);
+  await onDownload();
+  assert.equal(savedZip?.name, expectedZip, `${scriptPath} sai tên ZIP`);
+  assert.deepEqual(savedZip?.files, expectedFiles, `${scriptPath} sai cấu trúc file ZIP`);
+}
+
+// 4j. TorchDownloader
+await testDirectDownloader({
+  scriptPath: 'scripts/TorchDownloader.user.js',
+  url: 'https://to-ti.in/story/okmaquina',
+  docExtras: {
+    title: 'トーチweb マキナにおまかせ 【第1話】',
+    querySelectorAll: (sel) => sel.includes('manga_page_image')
+      ? [{ getAttribute: () => 'http://to-ti.in/wp-content/uploads/img/story/item144/makina01_001.jpg' }, { getAttribute: () => 'http://to-ti.in/wp-content/uploads/img/story/item144/makina01_002.jpg' }]
+      : [],
+    querySelector: (sel) => sel === 'footer h2 a'
+      ? { childNodes: [{ nodeType: 3, textContent: 'マキナにおまかせ ' }], querySelector: () => ({ textContent: '第1話' }) }
+      : null
+  },
+  gmBuf: jpgMagic,
+  expectedZip: 'マキナにおまかせ - 第1話.zip',
+  expectedFiles: ['okmaquina.txt', '001.jpg', '002.jpg']
+});
+
+// 4k. ShuroDownloader
+await testDirectDownloader({
+  scriptPath: 'scripts/ShuroDownloader.user.js',
+  url: 'https://shuro.world/episode/133613/',
+  docExtras: {
+    title: '#１ 桜吹雪と香典泥棒 | ノラのいのち | SHURO | シュロ',
+    querySelectorAll: (sel) => sel.includes('.viewer-vertical')
+      ? [{ getAttribute: (k) => k === 'src' ? 'https://img.shuro.world/wp-content/uploads/2026/05/01192818/hiranoraku_01_01.jpg' : null }]
+      : []
+  },
+  gmBuf: jpgMagic,
+  expectedZip: 'ノラのいのち - #１ 桜吹雪と香典泥棒.zip',
+  expectedFiles: ['133613.txt', '001.jpg']
+});
+
+// 4l. ComicEssayDownloader
+await testDirectDownloader({
+  scriptPath: 'scripts/ComicEssayDownloader.user.js',
+  url: 'https://www.comic-essay.com/read/a1118/entry-55990.html',
+  docExtras: {
+    title: '第29-1話　初めてのお泊り　前編1 | 後藤さんは振り向かせたい！５ | 漫画掲載ページ | コミックエッセイ劇場',
+    querySelectorAll: (sel) => sel.includes('episode-comic__image')
+      ? [{ getAttribute: (k) => k === 'src' ? '/archives/019/202612/abc.jpg' : null }]
+      : [],
+    querySelector: (sel) => sel === '.episode-detail' ? {
+      querySelector: (s) => ({
+        '.episode-detail__title': { textContent: '後藤さんは振り向かせたい！５' },
+        '.episode-detail__episode-num': { textContent: '第29-1話' },
+        '.episode-detail__episode-ttl': { textContent: '初めてのお泊り　前編1' }
+      })[s] || null
+    } : null
+  },
+  gmBuf: jpgMagic,
+  expectedZip: '後藤さんは振り向かせたい！５ - 第29-1話 初めてのお泊り　前編1.zip',
+  expectedFiles: ['a1118_entry-55990.txt', '001.jpg']
+});
+
+// 4m. Manga5Downloader
+await testDirectDownloader({
+  scriptPath: 'scripts/Manga5Downloader.user.js',
+  url: 'https://manga-5.com/viewer.html?series=00900001&item=00900077&cid=abc',
+  docExtras: {
+    title: '第72話 夢の2人プレイ - ごえたむの採って、作って、戦って ～ファンタジーライフi プレイ日記～ - マンガ5(マンガファイブ) presented by レベルファイブ',
+    querySelector: (sel) => sel.includes('Signature=')
+      ? { getAttribute: () => 'https://cdn.manga-5.com/contents/publus/LFS_00028_072/unscrambled_manga_brws/picture/001.jpg?Policy=p&Signature=s&Key-Pair-Id=k' }
+      : null
+  },
+  gmBuf: (reqUrl) => reqUrl.includes('content.json')
+    ? new TextEncoder().encode(JSON.stringify([{ effectTargetImgs: ['picture/001.jpg', 'picture/002.jpg'] }])).buffer
+    : jpgMagic,
+  expectedZip: 'ごえたむの採って、作って、戦って ～ファンタジーライフi プレイ日記～ - 第72話 夢の2人プレイ.zip',
+  expectedFiles: ['00900077.txt', '001.jpg', '002.jpg']
+});
+
+// 4n. DaysNeoDownloader
+await testDirectDownloader({
+  scriptPath: 'scripts/DaysNeoDownloader.user.js',
+  url: 'https://daysneo.com/works/da90fb0583b71204956fba6e0d304b70/episode/c150ba8e46712e47159cadc3c4f531de.html',
+  docExtras: {
+    title: 'スプラット夫妻の憂うつ。　第1話｜DAYS NEO -デイズネオ-',
+    querySelectorAll: (sel) => sel.includes('script')
+      ? [{ textContent: "$('#page_' + 2).attr(\"src\", \"https://img.daysneo.com/work/p_222.png\");\n$('#page_' + 1).attr(\"src\", \"https://img.daysneo.com/work/p_111.png\");" }]
+      : []
+  },
+  gmBuf: pngMagic,
+  expectedZip: 'スプラット夫妻の憂うつ。 - 第1話.zip',
+  expectedFiles: ['c150ba8e46712e47159cadc3c4f531de.txt', '001.png', '002.png']
+});
+
+// 4o. DennoMavoDownloader
+await testDirectDownloader({
+  scriptPath: 'scripts/DennoMavoDownloader.user.js',
+  url: 'https://mavo.takekuma.jp/viewer.php?id=1591',
+  docExtras: {
+    title: '電脳マヴォ：夜のロボット 十九話目/匙田',
+    querySelector: (sel) => sel === '#manga > h1' ? { textContent: '夜のロボット その5 十九話目「水底の死」 / 匙田' } : null,
+    querySelectorAll: (sel) => sel.includes('img-responsive')
+      ? [
+          { className: 'img-responsive', getAttribute: (k) => k === 'src' ? 'manga/yorurobo/93/001.jpg' : '' },
+          { className: 'protector', getAttribute: () => 'blank.gif' },
+          { className: 'lazy img-responsive', getAttribute: (k) => k === 'data-original' ? 'manga/yorurobo/93/002.jpg' : 'blank.gif' }
+        ]
+      : []
+  },
+  gmBuf: jpgMagic,
+  expectedZip: '夜のロボット その5 十九話目「水底の死」.zip',
+  expectedFiles: ['1591.txt', '001.jpg', '002.jpg']
+});
+
+// 4p. LezhinJPDownloader (32-byte cyclic XOR -> RIFF WEBP)
+{
+  const lzKeyHex = '57e87c8a4d50b7c3456dbab4ab144b200826e62459039c9915d1e5f5e0bf3a51';
+  const lzKey = Uint8Array.from(lzKeyHex.match(/../g), h => parseInt(h, 16));
+  const plainWebp = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x10, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50]);
+  const encWebp = plainWebp.map((b, i) => b ^ lzKey[i % lzKey.length]).buffer;
+
+  let lzOnDownload = null;
+  let lzSavedZip = null;
+  const lzUiUpdates = [];
+  const lzCtx = {
+    console: { log: () => {}, warn: () => {}, error: () => {} },
+    setTimeout, clearTimeout, setInterval: () => 0, clearInterval: () => {},
+    Uint8Array, ArrayBuffer, Blob, URL,
+    location: { origin: 'https://lezhin.jp', pathname: '/comic/aizinwanigeru/chapter/01k3j4zqxpt6ykvy76p437cmxs/viewer', search: '', href: 'https://lezhin.jp/comic/aizinwanigeru/chapter/01k3j4zqxpt6ykvy76p437cmxs/viewer' },
+    document: { body: { contains: () => true, appendChild: () => {} }, documentElement: {}, readyState: 'complete', title: '話ビューア - レジンコミックス' },
+    fetch: async (u) => {
+      const s = String(u);
+      if (s.includes('/viewer')) {
+        return {
+          ok: true, status: 200, clone() { return this; },
+          json: async () => ({ results: { image_paths: [{ image_path: 'https://private-image.lezhin.jp/chapter/content/abc/001.webp?X-Amz-Signature=x', display_order: 1 }] } })
+        };
+      }
+      if (s.includes('/all-chapters')) {
+        return {
+          ok: true, status: 200, clone() { return this; },
+          json: async () => ({ results: { data: [{ chapters: [{ hash_id: '01k3j4zqxpt6ykvy76p437cmxs', name: '1話' }] }], pagination: { has_more_pages: false } } })
+        };
+      }
+      if (s.endsWith('/comic/aizinwanigeru')) {
+        return { ok: true, status: 200, text: async () => '<title>愛人は逃げる｜レジンコミックス公式</title>', clone() { return this; } };
+      }
+      return { ok: false, status: 404, clone() { return this; } };
+    },
+    PureZipWriter: class {
+      constructor() { this.files = []; }
+      addFile(name, data) { this.files.push({ name, data }); }
+      download(name) { lzSavedZip = { name, files: this.files.map(f => f.name), webp: this.files[1]?.data }; }
+    },
+    createMangaDownloaderUI: (cfg) => {
+      lzOnDownload = cfg.onDownload;
+      return { panel: { style: {}, querySelector: () => null }, jpgInput: { checked: false }, setBusy: () => {}, updateProgress: (p) => lzUiUpdates.push(p) };
+    },
+    GM_xmlhttpRequest: ({ onload }) => onload?.({ status: 200, response: encWebp.slice(0) })
+  };
+  lzCtx.window = lzCtx.self = lzCtx.top = lzCtx.unsafeWindow = lzCtx;
+  lzCtx.MangaUtils = loadScriptInSandbox('cores/MangaUtils.js', { GM_xmlhttpRequest: lzCtx.GM_xmlhttpRequest }).MangaUtils;
+  vm.createContext(lzCtx);
+  vm.runInContext(readUtf8('scripts/LezhinJPDownloader.user.js'), lzCtx);
+  for (let i = 0; i < 60 && !lzUiUpdates.some(x => x.status === 'Sẵn sàng.'); i++) {
+    await new Promise(r => setTimeout(r, 20));
+  }
+  assert.equal(lzUiUpdates.find(x => x.status === 'Sẵn sàng.')?.format, 'webp');
+  await lzOnDownload();
+  assert.equal(lzSavedZip?.name, '愛人は逃げる - 1話.zip');
+  assert.deepEqual(lzSavedZip?.files, ['01k3j4zqxpt6ykvy76p437cmxs.txt', '001.webp']);
+  assert.deepEqual([...lzSavedZip.webp], [...plainWebp], 'Lezhin XOR phải giải mã đúng từng byte RIFF WEBP');
+}
+
+// 4q. MangaHotTools (50px row/col shift type 1 & type 2 + untouched remainder + fls.php base64 parser)
+{
+  const mhCtx = loadScriptInSandbox('decoders/MangaHotTools.js', { Buffer, atob });
+  const MH = mhCtx.MangaHotTools;
+  assert.equal(MH.getScrambleType('https://web.mangahot.jp/app_img/content1_164.png'), 2); // 1+1+6+4=12 (even) -> type 2
+  assert.equal(MH.getScrambleType('/app_img/content1_165.png'), 1); // 1+1+6+5=13 (odd) -> type 1
+  const g1 = MH.calculateCoords(220, 175, 'content1_165.png', 50);
+  assert.equal(g1.xNum, 4); assert.equal(g1.yNum, 3); assert.equal(g1.xRem, 20); assert.equal(g1.yRem, 25);
+  assert.equal(g1.coords.length, 12);
+  // Mọi ô 50px phải là hoán vị đủ 12 tọa độ không trùng
+  assert.equal(new Set(g1.coords.map(c => `${c.srcX},${c.srcY}`)).size, 12);
+  const draws = [];
+  const fakeCanvas = { width: 0, height: 0, getContext: () => ({ drawImage: (...a) => draws.push(a) }) };
+  MH.descrambleToCanvas({ naturalWidth: 220, naturalHeight: 175 }, 'content1_165.png', fakeCanvas, 50);
+  assert.equal(draws.length, 15); // 12 ô + đáy + phải + góc dưới phải
+  const flsArr = MH.parseFlsResult([Buffer.from('/337/1.png').toString('base64')]);
+  assert.equal(flsArr[0], '/app_img/337/1.png');
+  const flsObj = MH.parseFlsResult({ 5: Buffer.from('/337/6.png').toString('base64') });
+  assert.equal(flsObj[5], '/app_img/337/6.png');
+}
+
+// 4r. ZeusAlphapolisTools (WASM Int32Array piece decoding, ascending zIndex order & ow clip rect)
+{
+  const zeusCtx = loadScriptInSandbox('decoders/ZeusAlphapolisTools.js', { TextEncoder, Uint8Array, Int32Array });
+  const ZT = zeusCtx.ZeusAlphapolisTools;
+  const kO = 3411, kM = 8, ow = 1;
+  // Piece A (zIndex 27, rot 1) and Piece B (zIndex 2, flip 1)
+  const rawArr = new Int32Array([
+    1080, 1536, kO, kM, ow,
+    kO + 475 * kM, kO + 1189 * kM, kO + 240 * kM, kO + 720 * kM, kO + 1 * kM, kO, 240, 240, 27,
+    kO + 0 * kM,   kO + 0 * kM,    kO + 0 * kM,   kO + 0 * kM,   kO,          kO + 1 * kM, 200, 200, 2
+  ]);
+  const parsed = ZT.parseWasmPieces(rawArr);
+  assert.equal(parsed.originalWidth, 1080);
+  assert.equal(parsed.ow, 1);
+  assert.equal(parsed.pieces.length, 2);
+  assert.equal(parsed.pieces[0].zIndex, 2); // sorted ascending!
+  assert.equal(parsed.pieces[1].zIndex, 27);
+  assert.equal(parsed.pieces[1].dx, 475);
+  assert.equal(parsed.pieces[1].dy, 1189);
+  assert.equal(parsed.pieces[1].sx, 240);
+  assert.equal(parsed.pieces[1].sy, 720);
+  assert.equal(parsed.pieces[1].rotSteps, 1);
+  const clipCalls = [];
+  const drawCalls = [];
+  const zCanvas = {
+    width: 0, height: 0,
+    getContext: () => ({
+      save: () => {}, restore: () => {}, beginPath: () => {}, clip: () => {},
+      rect: (...a) => clipCalls.push(a),
+      translate: () => {}, rotate: () => {}, scale: () => {},
+      drawImage: (...a) => drawCalls.push(a)
+    })
+  };
+  const info = ZT.descrambleToCanvas({ naturalWidth: 1080, naturalHeight: 1536 }, parsed, zCanvas);
+  assert.equal(info.pieceCount, 2);
+  assert.equal(drawCalls.length, 2);
+  assert.deepEqual(clipCalls[1], [476, 1190, 239, 239]); // dx+ow, dy+ow, pw-ow, ph-ow
+
+  // Kiểm tra shared viewer.json cache, listener trễ (AWS WAF) và CSRF fallback
+  const receivedHeaders = [];
+  const fakeWin = {
+    location: { origin: 'https://zeus.alphapolis.co.jp', pathname: '/official_manga/758000800/12787' },
+    fetch: async (url, opts) => {
+      receivedHeaders.push(opts?.headers || {});
+      const payload = { episode: { id: 12787 }, page: { images: [{ url: 'https://ot-image.alphapolis.co.jp/1.webp' }] } };
+      return { ok: true, status: 200, clone() { return { json: async () => payload }; }, json: async () => payload };
+    }
+  };
+  const fakeDoc = { cookie: 'XSRF-TOKEN=abc%3D123; other=1', querySelector: () => null };
+  let notifiedEp = '';
+  ZT.installNetworkHooks(fakeWin);
+  ZT.onViewerJson(fakeWin, (ep) => { notifiedEp = ep; });
+  await fakeWin.fetch('https://zeus.alphapolis.co.jp/official_manga/758000800/12787/viewer.json');
+  await new Promise(r => setTimeout(r, 10));
+  assert.equal(notifiedEp, '12787', 'Zeus listener phải nhận thông báo khi viewer.json về');
+  assert.equal(ZT.getCachedViewerJson(fakeWin, '12787')?.page?.images?.length, 1, 'Zeus cache phải dùng chung giữa Downloader và Inspector');
+  const csrfJson = await ZT.fetchViewerJsonWithCsrf(fakeWin, fakeDoc, '12787');
+  assert.equal(csrfJson?.page?.images?.length, 1);
+  assert.equal(receivedHeaders.at(-1)['X-XSRF-TOKEN'], 'abc=123', 'CSRF fallback phải đính kèm X-XSRF-TOKEN');
+}
+
+console.log('✓ [4/5] Unit test PureZipWriter, MangaUtils, BambiTools, KadokawaTools, FuproTools, InspectorUI, ComicFuzDownloader, ShincomiDownloader, LulumiruTools, SixBMangaDownloader, 6 Direct + LezhinJP + MangaHot + ZeusAlphapolis đạt');
 
 // 5. Kiểm tra link README.md
 const readme = readUtf8('README.md');

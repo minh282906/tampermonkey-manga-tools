@@ -77,6 +77,15 @@ Bấm vào link **[Cài đặt]** tương ứng để cài đặt trực tiếp 
 | **Shincomi Downloader**         | 小学館 新人コミック大賞 (`shincomi.shogakukan.co.jp`)                                                                                                                                                     |  🟢 Hoạt động  |   [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/ShincomiDownloader.user.js)   |
 | **Lulumiru Downloader**         | ルルミル (`lulumiru.com`)                                                                                                                                                                                  |  🟢 Hoạt động  |   [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/LulumiruDownloader.user.js)   |
 | **6B Downloader**               | 6B (`6b-manga.com`)                                                                                                                                                                                        |  🟢 Hoạt động  |  [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/SixBMangaDownloader.user.js)   |
+| **Torch Web Downloader**        | トーチweb (`to-ti.in`)                                                                                                                                                                                      |  🟢 Hoạt động  |    [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/TorchDownloader.user.js)     |
+| **SHURO Downloader**            | SHURO (`shuro.world`)                                                                                                                                                                                      |  🟢 Hoạt động  |    [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/ShuroDownloader.user.js)     |
+| **Comic Essay Downloader**      | コミックエッセイ劇場 (`comic-essay.com`)                                                                                                                                                                   |  🟢 Hoạt động  |  [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/ComicEssayDownloader.user.js)  |
+| **Manga-5 Downloader**          | マンガ5 (`manga-5.com`)                                                                                                                                                                                     |  🟢 Hoạt động  |   [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/Manga5Downloader.user.js)    |
+| **DAYS NEO Downloader**         | DAYS NEO (`daysneo.com`)                                                                                                                                                                                   |  🟢 Hoạt động  |   [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/DaysNeoDownloader.user.js)   |
+| **Denno Mavo Downloader**       | 電脳マヴォ (`mavo.takekuma.jp`)                                                                                                                                                                             |  🟢 Hoạt động  |  [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/DennoMavoDownloader.user.js)   |
+| **Lezhin JP Downloader**        | レジンコミックス (`lezhin.jp`)                                                                                                                                                                              |  🟢 Hoạt động  |   [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/LezhinJPDownloader.user.js)  |
+| **MangaHot WEB Downloader**     | マンガほっとWEB (`web.mangahot.jp`)                                                                                                                                                                         |  🟢 Hoạt động  |   [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/MangaHotDownloader.user.js)  |
+| **Zeus Alphapolis Downloader**  | ゼウスコミックス (`zeus.alphapolis.co.jp`)                                                                                                                                                                  |  🟢 Hoạt động  | [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/ZeusAlphapolisDownloader.user.js) |
 
 ---
 
@@ -323,6 +332,15 @@ Bấm vào link **[Cài đặt]** tương ứng để cài đặt trực tiếp 
 - 小学館 新人コミック大賞 (`shincomi.shogakukan.co.jp`)
 - ルルミル (`lulumiru.com`)
 - 6B (`6b-manga.com`)
+- トーチweb (`to-ti.in`)
+- SHURO (`shuro.world`)
+- コミックエッセイ劇場 (`comic-essay.com`)
+- マンガ5 (`manga-5.com`)
+- DAYS NEO (`daysneo.com`)
+- 電脳マヴォ (`mavo.takekuma.jp`)
+- レジンコミックス (`lezhin.jp`)
+- マンガほっとWEB (`web.mangahot.jp`)
+- ゼウスコミックス (`zeus.alphapolis.co.jp`)
 
 </details>
 

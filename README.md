@@ -86,6 +86,15 @@ Bấm vào link **[Cài đặt]** tương ứng để cài đặt trực tiếp 
 | **Lezhin JP Downloader**        | レジンコミックス (`lezhin.jp`)                                                                                                                                                                              |  🟢 Hoạt động  |   [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/LezhinJPDownloader.user.js)  |
 | **MangaHot WEB Downloader**     | マンガほっとWEB (`web.mangahot.jp`)                                                                                                                                                                         |  🟢 Hoạt động  |   [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/MangaHotDownloader.user.js)  |
 | **Zeus Alphapolis Downloader**  | ゼウスコミックス (`zeus.alphapolis.co.jp`)                                                                                                                                                                  |  🟢 Hoạt động  | [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/ZeusAlphapolisDownloader.user.js) |
+| **Manga Toshokan Z Downloader** | マンガ図書館Z (`vw.mangaz.com`)                                                                                                                                                                             |  🟢 Hoạt động  | [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/MangaToshokanZDownloader.user.js) |
+| **Ameba Manga Downloader**      | Amebaマンガ (`dokusho-ojikan.jp`)                                                                                                                                                                           |  🟢 Hoạt động  |  [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/AmebaMangaDownloader.user.js)  |
+| **Sony Reader Store / au Book Pass** | Reader Store (`ebookstore.sony.jp`), auブックパス (`bookpass.auone.jp`)                                                                                                                                      |  🟢 Hoạt động  |  [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/ReaderStoreDownloader.user.js) |
+| **Jump SQ Downloader**          | ジャンプSQ. (`jumpsq.shueisha.co.jp`)                                                                                                                                                                        |  🟢 Hoạt động  |    [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/JumpSQDownloader.user.js)   |
+| **FOD Downloader**              | FOD (`manga.fod.fujitv.co.jp`)                                                                                                                                                                               |  🟢 Hoạt động  |   [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/FodFujiDownloader.user.js)   |
+| **Sokuyomi Downloader**         | ソク読み (`sokuyomi.jp`)                                                                                                                                                                                     |  🟢 Hoạt động  |   [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/SokuyomiDownloader.user.js)  |
+| **LINE Manga Downloader**       | LINE マンガ (`manga.line.me`)                                                                                                                                                                                |  🟢 Hoạt động  |  [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/LineMangaDownloader.user.js)  |
+| **Starts Book Downloader**      | Starts Publishing `/book/` (`novema.jp`, `no-ichigo.jp`, `berrys-cafe.jp`)                                                                                                                                   |  🟢 Hoạt động  | [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/StartsBookDownloader.user.js)  |
+| **OZcomics Downloader**         | OZcomics / OZbooks (`ozmall.co.jp`)                                                                                                                                                                          |  🟢 Hoạt động  |   [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/OzComicsDownloader.user.js)  |
 
 ---
 
@@ -200,6 +209,8 @@ Bấm vào link **[Cài đặt]** tương ứng để cài đặt trực tiếp 
 - Bookhodai (`bookhodai.jp`)
 - Ohta Web Comic (`webcomic.ohtabooks.com`)
 - e-Comic Store (`e-comi.shogakukan.co.jp`)
+- 小学館コミック (`shogakukan-comic.jp`)
+- Comic Valkyrie (`comic-valkyrie.com`)
 - Kirapo (`kirapo.jp`) (Zulet!, Comic Meteor, Comic Polaris, Comic Ambre, Comic Etoile, Comic Astir)
 - Comic Polca (`123hon.com/polca`)
 - Comic Nova (`123hon.com/nova`)
@@ -243,7 +254,8 @@ Bấm vào link **[Cài đặt]** tương ứng để cài đặt trực tiếp 
 - comicグラスト (`novema.jp/grast`)
 - noicomi (`no-ichigo.jp`)
 - comic BERRYS và Berry's fantasy (`berrys-cafe.jp`)
-- OZcomics 
+- Đọc thử sách in & tạp chí (`/comic/*/book/`) trên cả 3 cổng
+- OZcomics (`ozmall.co.jp/topics/article/*`)
 - BeLuck (`novema.jp/beluck`)
 
 </details>
@@ -256,6 +268,7 @@ Bấm vào link **[Cài đặt]** tương ứng để cài đặt trực tiếp 
 - アクセスBOOKS (`s.accessbooks.jp`)
 - スゴコミック (`nadeshiko-shoten.jp`)
 - honto (`honto.jp`)
+- よむるん (`book.orimyu.com`)
 - DRE Comics (`drecom-media.jp/drecomics`)
 - 白泉社 e-net! (`hakusensha-e.net`)
 - Happyコミック (`happycomic.jp`)
@@ -308,6 +321,14 @@ Bấm vào link **[Cài đặt]** tương ứng để cài đặt trực tiếp 
 - ふゅーぷろComics (`fupro-comics.com`)
 - Amazon Kindle Manga (`amazon.co.jp`)
 - Mecha Comic (`mechacomic.jp`)
+- マンガ図書館Z (`vw.mangaz.com`)
+- Amebaマンガ (`dokusho-ojikan.jp`)
+- Sony Reader Store (`viewer.ebookstore.sony.jp`)
+- auブックパス (`viewer.bookpass.auone.jp`)
+- ジャンプSQ. (`jumpsq.shueisha.co.jp`)
+- FOD (`manga.fod.fujitv.co.jp`)
+- ソク読み (`sokuyomi.jp`)
+- LINE マンガ (`manga.line.me`)
 - MangaONE và Ura Sunday (`manga-one.com`, `urasunday.com`)
 - ゼブラック (`zebrack-comic.shueisha.co.jp`)
 - フラコミlike! (`flowercomics.jp`)

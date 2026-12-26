@@ -168,6 +168,7 @@ if (hasMd) {
       GM_getValue: (k, def = null) => (gmStore.has(k) ? gmStore.get(k) : def),
       GM_setValue: (k, v) => { gmStore.set(k, v); },
       sessionStorage: { getItem: () => null, setItem: () => {} },
+      localStorage: { getItem: () => null, setItem: () => {} },
       document: { getElementById: () => null, addEventListener: () => {} }
     });
     await new Promise(r => setTimeout(r, 0));
@@ -196,6 +197,7 @@ if (hasMd) {
       },
       GM_setValue: () => {},
       sessionStorage: { getItem: () => null, setItem: () => {} },
+      localStorage: { getItem: () => null, setItem: () => {} },
       document: { getElementById: () => null, addEventListener: () => {} }
     });
     await new Promise(r => setTimeout(r, 0));
@@ -1100,7 +1102,795 @@ await testDirectDownloader({
   assert.equal(receivedHeaders.at(-1)['X-XSRF-TOKEN'], 'abc=123', 'CSRF fallback phải đính kèm X-XSRF-TOKEN');
 }
 
-console.log('✓ [4/5] Unit test PureZipWriter, MangaUtils, BambiTools, KadokawaTools, FuproTools, InspectorUI, ComicFuzDownloader, ShincomiDownloader, LulumiruTools, SixBMangaDownloader, 6 Direct + LezhinJP + MangaHot + ZeusAlphapolis đạt');
+// 4s. Kiểm tra MangaToshokanZTools + MangaToshokanZDownloader (#doc DOM deleted fallback + strip crops + unscrambled Zero-Copy)
+{
+  const mtzDocObj = {
+    verkey: 'a2c493',
+    Location: { base: 'https://mangaz-books.j-comi.jp/Books/42/42214/', scramble_dir: 'anne_D2d35' },
+    Book: { id: 42214, title: 'CAとお呼びっ!', volume: '4' },
+    Orders: [
+      { no: 1, name: '002.jpg', scramble: { w: 400, h: 600, crops: [] } },
+      { no: 0, name: '001.jpg', scramble: { w: 400, h: 600, crops: [{ x: 0, y: 0, x2: 200, y2: 0, w: 200, h: 300 }, { x: 200, y: 0, x2: 0, y2: 0, w: 200, h: 300 }] } }
+    ]
+  };
+  const mtzB64 = Buffer.from(JSON.stringify(mtzDocObj), 'utf8').toString('base64');
+  const mtzHtml = `<html><head></head><body><script id="doc" type="text/plain">${mtzB64}</script></body></html>`;
+
+  const mtzDrawCalls = [];
+  let mtzOnDownload = null;
+  let mtzSavedZip = null;
+  const mtzUiUpdates = [];
+  const fakeCanvas = () => ({
+    width: 0, height: 0,
+    getContext: () => ({ drawImage: (...a) => mtzDrawCalls.push(a) }),
+    toBlob: (cb) => cb(new Blob([new Uint8Array([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])], { type: 'image/png' }))
+  });
+  const mtzCtx = {
+    console: { log: () => {}, warn: () => {}, error: () => {} },
+    setTimeout, clearTimeout, setInterval: () => 0, clearInterval: () => {},
+    TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, Blob, URL, atob: (s) => Buffer.from(s, 'base64').toString('binary'),
+    location: { origin: 'https://vw.mangaz.com', pathname: '/virgo/view/42214/i:0', search: '', href: 'https://vw.mangaz.com/virgo/view/42214/i:0' },
+    document: { body: {}, readyState: 'complete', title: '', getElementById: () => null, querySelector: () => null, createElement: fakeCanvas },
+    fetch: async () => ({ ok: true, status: 200, text: async () => mtzHtml }),
+    PureZipWriter: class {
+      constructor() { this.files = []; }
+      addFile(name, data) { this.files.push({ name, data }); }
+      download(name) { mtzSavedZip = { name, files: this.files.map(f => f.name) }; }
+    },
+    createMangaDownloaderUI: (cfg) => {
+      mtzOnDownload = cfg.onDownload;
+      return { panel: { style: {}, querySelector: () => null }, jpgInput: { checked: false }, setBusy: () => {}, updateProgress: (p) => mtzUiUpdates.push(p) };
+    },
+    GM_xmlhttpRequest: ({ url: reqUrl, onload }) => {
+      const resp = reqUrl.includes('002.jpg') ? pngMagic : jpgMagic;
+      onload?.({ status: 200, response: resp });
+    }
+  };
+  mtzCtx.window = mtzCtx.self = mtzCtx.top = mtzCtx.unsafeWindow = mtzCtx;
+  mtzCtx.MangaUtils = loadScriptInSandbox('cores/MangaUtils.js', { GM_xmlhttpRequest: mtzCtx.GM_xmlhttpRequest }).MangaUtils;
+  mtzCtx.MangaUtils.loadImage = async () => ({ naturalWidth: 400, naturalHeight: 300 });
+  vm.createContext(mtzCtx);
+  vm.runInContext(readUtf8('decoders/MangaToshokanZTools.js'), mtzCtx);
+  vm.runInContext(readUtf8('scripts/MangaToshokanZDownloader.user.js'), mtzCtx);
+  for (let i = 0; i < 60 && !mtzUiUpdates.some(x => x.status === 'Sẵn sàng.'); i++) await new Promise(r => setTimeout(r, 20));
+  assert.ok(mtzUiUpdates.some(x => x.status === 'Sẵn sàng.'), 'MTZ phải đạt trạng thái Sẵn sàng dù #doc đã bị xóa khỏi DOM');
+  await mtzOnDownload();
+  assert.equal(mtzSavedZip?.name, 'CAとお呼びっ! 4.zip');
+  assert.deepEqual(mtzSavedZip?.files, ['42214.txt', '001.png', '002.png'], 'MTZ trang không scramble phải dùng Magic Bytes Zero-Copy');
+  assert.equal(mtzDrawCalls.length, 2, 'MTZ phải draw đủ 2 mảnh crop');
+  assert.deepEqual(mtzDrawCalls[0], [{ naturalWidth: 400, naturalHeight: 300 }, 200, 0, 200, 300, 0, 0, 200, 300]);
+}
+
+// 4t. Kiểm tra AmebaMangaTools + AmebaMangaDownloader (96x128 BigInt LCG + remainder + sample + reflow + no &q=60)
+{
+  const amebaCtx = loadScriptInSandbox('decoders/AmebaMangaTools.js', {
+    location: { origin: 'https://dokusho-ojikan.jp', href: 'https://dokusho-ojikan.jp/reader/index.html?cid=123' },
+    document: {},
+    fetch: async () => ({ ok: false, status: 404 })
+  });
+  const AT = amebaCtx.AmebaMangaTools;
+  assert.equal(AT.getCid('https://dokusho-ojikan.jp/series_list/series_id=295885?book_id=3911242&ref=guest_top'), null, 'Ameba getCid không được match trang /series_list/');
+  assert.equal(AT.getCid('https://dokusho-ojikan.jp/reader/index.html?cid=3946476'), '3946476', 'Ameba getCid phải match trang /reader/');
+  const geom = AT.calculateCoords(1042, 1600, 'ac8f00');
+  assert.equal(geom.cols, 10);
+  assert.equal(geom.rows, 12);
+  assert.equal(geom.gridW, 960);
+  assert.equal(geom.gridH, 1536);
+  assert.equal(geom.xRem, 82);
+  assert.equal(geom.yRem, 64);
+  assert.equal(geom.coords.length, 120);
+  // Mọi đích phải là hoán vị của 0..119
+  const seenDst = new Set(geom.coords.map(c => `${c.dstX},${c.dstY}`));
+  assert.equal(seenDst.size, 120, 'LCG 96x128 phải tạo hoán vị đầy đủ không trùng lặp');
+  const rngLong = AT.createRandomizer('a_very_long_key_1234567890_abcdef');
+  assert.ok(Number.isFinite(rngLong.rand(119)) && rngLong.rand(119) >= 0 && rngLong.rand(119) < 120);
+
+  const drawOps = [];
+  AT.descrambleToCanvas({ naturalWidth: 1042, naturalHeight: 1600 }, 'ac8f00', {
+    width: 0, height: 0,
+    getContext: () => ({ drawImage: (...a) => drawOps.push(a) })
+  });
+  assert.equal(drawOps.length, 122, 'Phải vẽ 120 tile + 1 dải mép phải + 1 dải mép đáy');
+  assert.deepEqual(drawOps[120].slice(1), [960, 0, 82, 1600, 960, 0, 82, 1600]);
+  assert.deepEqual(drawOps[121].slice(1), [0, 1536, 960, 64, 0, 1536, 960, 64]);
+
+  // Reflow profile
+  const reflowPages = await AT.buildPageList({
+    guardianServer: 'https://ebook.dokusho-ojikan.jp/accelerate',
+    signedParams: 'Policy=p&Signature=s',
+    bookData: { s3_key: 'abc/novel/', imaged_reflow: true },
+    keys: { mincho_medium: 'k_med', gothic_small: 'k_sm' }
+  }, async () => ({
+    reflowData: { profiles: [{ id: 'gothic_small', bookInfo: { page_count: 2 } }, { id: 'mincho_medium', bookInfo: { page_count: 3 } }] }
+  }));
+  assert.equal(reflowPages.length, 3);
+  assert.equal(reflowPages[0].key, 'k_med');
+  assert.ok(!reflowPages[0].url.includes('q=60'), 'Tuyệt đối không gắn &q=60');
+  assert.ok(reflowPages[0].url.includes('/mincho_medium/1.jpg?Policy=p&Signature=s'));
+
+  // Downloader sample mode (bookinfo/v3 500 -> fallback custom_sample/v2)
+  const amebaFetchedUrls = [];
+  let amebaOnDl = null;
+  let amebaZip = null;
+  const amebaUi = [];
+  const adlCtx = {
+    console: { log: () => {}, warn: () => {}, error: () => {} },
+    setTimeout, clearTimeout, setInterval: () => 0, clearInterval: () => {},
+    TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, Blob, URL, BigInt,
+    location: { origin: 'https://dokusho-ojikan.jp', pathname: '/reader/index.html', search: '?cid=598900', href: 'https://dokusho-ojikan.jp/reader/index.html?cid=598900' },
+    document: { body: { contains: () => true, appendChild: () => {} }, documentElement: {}, readyState: 'complete', title: 'Amebaマンガ', createElement: () => ({ width: 0, height: 0, getContext: () => ({ drawImage: () => {} }), toBlob: cb => cb(new Blob([new Uint8Array([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])], { type: 'image/png' })) }) },
+    fetch: async (u) => {
+      if (String(u).includes('bookinfo/v3')) return { ok: false, status: 500, clone() { return this; } };
+      if (String(u).includes('custom_sample/v2/598900')) {
+        return {
+          ok: true, status: 200, clone() { return this; },
+          json: async () => ({
+            result: {
+              guardianServer: 'https://ebook.dokusho-ojikan.jp/accelerate',
+              signedParams: 'Policy=p&Signature=s&Key-Pair-Id=k',
+              bookData: { s3_key: 'd458/browser/books/sample/sample_598900/', imaged_reflow: false, title: '天堂家物語(1)' },
+              keys: ['b26626']
+            }
+          })
+        };
+      }
+      return { ok: false, status: 404, clone() { return this; } };
+    },
+    PureZipWriter: class {
+      constructor() { this.files = []; }
+      addFile(name, data) { this.files.push({ name, data }); }
+      download(name) { amebaZip = { name, files: this.files.map(f => f.name) }; }
+    },
+    createMangaDownloaderUI: (cfg) => {
+      amebaOnDl = cfg.onDownload;
+      return { panel: { style: {}, querySelector: () => null }, jpgInput: { checked: false }, setBusy: () => {}, updateProgress: (p) => amebaUi.push(p) };
+    },
+    GM_xmlhttpRequest: ({ url: reqUrl, onload }) => {
+      amebaFetchedUrls.push(reqUrl);
+      onload?.({ status: 200, response: jpgMagic });
+    }
+  };
+  adlCtx.window = adlCtx.self = adlCtx.top = adlCtx.unsafeWindow = adlCtx;
+  adlCtx.MangaUtils = loadScriptInSandbox('cores/MangaUtils.js', { GM_xmlhttpRequest: adlCtx.GM_xmlhttpRequest }).MangaUtils;
+  adlCtx.MangaUtils.loadImage = async () => ({ naturalWidth: 764, naturalHeight: 1200 });
+  vm.createContext(adlCtx);
+  vm.runInContext(readUtf8('decoders/AmebaMangaTools.js'), adlCtx);
+  vm.runInContext(readUtf8('scripts/AmebaMangaDownloader.user.js'), adlCtx);
+  for (let i = 0; i < 60 && !amebaUi.some(x => x.status === 'Sẵn sàng.'); i++) await new Promise(r => setTimeout(r, 20));
+  await amebaOnDl();
+  assert.equal(amebaZip?.name, '天堂家物語(1) (試し読み).zip', 'Bản sample chưa có nhãn phải tự thêm (試し読み)');
+  assert.ok(!amebaFetchedUrls[0]?.includes('q=60'), 'AmebaMangaDownloader không được gắn &q=60');
+  assert.deepEqual(amebaZip?.files, ['598900.txt', '001.png']);
+}
+
+// 4u. Kiểm tra ReaderStoreTools (KCipher-2 + extractCipherKey + frame/header + WebP 152px/JPEG 48px + padded descramble + downloader)
+{
+  const rsCtx = loadScriptInSandbox('decoders/ReaderStoreTools.js', {
+    location: { origin: 'https://viewer.ebookstore.sony.jp', href: 'https://viewer.ebookstore.sony.jp/viewer/#LT0001/uuid=u1&token=t1&v=1&type=comic' },
+    document: {},
+    fetch: async () => ({ ok: false, status: 404 })
+  });
+  const RT = rsCtx.ReaderStoreTools;
+
+  // KCipher-2 là stream cipher XOR -> mã hóa/giải mã 2 lần phải trả lại đúng plaintext gốc (kể cả độ dài lẻ)
+  const testKey = new Int32Array([66615121, 3851176399 | 0, 2749520129 | 0, 703115591]);
+  const plain = new Uint8Array([0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+  const enc = RT.decryptKCipher2(testKey, RT.CIPHER_IV, plain);
+  assert.notDeepEqual(enc, plain, 'KCipher-2 phải làm thay đổi dữ liệu');
+  const dec = RT.decryptKCipher2(testKey, RT.CIPHER_IV, enc);
+  assert.deepEqual(dec, plain, 'KCipher-2 XOR 2 lần phải khôi phục chính xác plaintext');
+
+  // extractCipherKey bỏ qua [0,1,2,3] và lấy key thật
+  const extracted = RT.extractCipherKey('var iv=[0,1,2,3]; var k=[66615121,3851176399,2749520129,703115591];');
+  assert.deepEqual([...extracted], [...testKey]);
+
+  // readFrame
+  const frameRaw = new Uint8Array(4 + 5);
+  new DataView(frameRaw.buffer).setUint32(0, 5, true);
+  frameRaw.set([10, 20, 30, 40, 50], 4);
+  assert.deepEqual([...RT.readFrame(frameRaw.buffer)], [10, 20, 30, 40, 50]);
+
+  // readEncryptedHeader + parseDecryptedHeader
+  const decHeaderPayload = new Uint8Array(24 + 4);
+  const hdv = new DataView(decHeaderPayload.buffer);
+  hdv.setInt32(4, 111, true); hdv.setInt32(8, 222, true); hdv.setInt32(12, 333, true); hdv.setInt32(16, 444, true);
+  hdv.setUint16(20, 4, true); // tileCount*2 => 2 tiles
+  hdv.setUint16(22, 152, true); // sideLength
+  hdv.setUint16(24, 1, true); hdv.setUint16(26, 0, true);
+  const parsedHdr = RT.parseDecryptedHeader(decHeaderPayload);
+  assert.deepEqual([...parsedHdr.imageKey], [111, 222, 333, 444]);
+  assert.equal(parsedHdr.sideLength, 152);
+  assert.deepEqual([...parsedHdr.order], [1, 0]);
+
+  const hdrStream = new Uint8Array(4 + 2 + 4 + 4 + 20 + 6);
+  const sdv = new DataView(hdrStream.buffer);
+  sdv.setUint32(0, 2, true); // metaSize = 2
+  sdv.setUint32(10, 26, true); // headerSize = 20 MAC + 6 bytes
+  hdrStream.set([9, 8, 7, 6, 5, 4], 34);
+  assert.deepEqual([...RT.readEncryptedHeader(hdrStream.buffer)], [9, 8, 7, 6, 5, 4]);
+
+  // computeScrambleOrder: WebP comic => 152px, JPEG => 48px
+  const ordWebp = RT.computeScrambleOrder({ mimetype: 'image/webp', width: 900, height: 1280 }, 'LT000115052004824168550001', true, 1);
+  assert.equal(ordWebp.sideLength, 152);
+  assert.equal(ordWebp.order.length, Math.ceil(900 / 152) * Math.ceil(1280 / 152));
+  assert.equal(ordWebp.order.at(-1), ordWebp.order.length - 1, 'Ô góc dưới phải phải đứng cuối');
+  const ordJpg = RT.computeScrambleOrder({ mimetype: 'image/jpeg', width: 900, height: 1280 }, 'LT000115052004824168550001', true, 1);
+  assert.equal(ordJpg.sideLength, 48);
+
+  // Padded descramble (src 920x1312 -> dst 900x1280)
+  const padDraws = [];
+  const padInfo = RT.descrambleToCanvas(
+    { naturalWidth: 920, naturalHeight: 1312 },
+    ordWebp.order,
+    152,
+    { width: 900, height: 1280 },
+    { width: 0, height: 0, getContext: () => ({ drawImage: (...a) => padDraws.push(a) }) }
+  );
+  assert.equal(padInfo.cols, 6);
+  assert.equal(padInfo.rows, 9);
+  assert.equal(padInfo.colPad, 4); // (920-900)/5
+  assert.equal(padInfo.rowPad, 4); // (1312-1280)/8
+  assert.equal(padDraws.length, 54);
+
+  // Downloader sample + unscrambled Zero-Copy
+  let rsOnDl = null;
+  let rsZip = null;
+  const rsUi = [];
+  const rsDlCtx = {
+    console: { log: () => {}, warn: () => {}, error: () => {} },
+    setTimeout, clearTimeout, setInterval: () => 0, clearInterval: () => {},
+    TextEncoder, TextDecoder, Uint8Array, Int32Array, DataView, ArrayBuffer, Blob, URL, URLSearchParams,
+    crypto: { randomUUID: () => '11111111-2222-3333-4444-555555555555' },
+    location: { origin: 'https://viewer.ebookstore.sony.jp', pathname: '/viewer/', search: '', hash: '#BT0001/uuid=u1&token=t1&v=6&type=comic&viewerMode%5BisSample%5D=true', href: 'https://viewer.ebookstore.sony.jp/viewer/#BT0001/uuid=u1&token=t1&v=6&type=comic&viewerMode%5BisSample%5D=true' },
+    document: { body: {}, readyState: 'complete', title: '穏やか貴族', createElement: () => ({ width: 0, height: 0, getContext: () => ({ drawImage: () => {} }) }) },
+    fetch: async (u) => {
+      const s = String(u);
+      if (s.includes('/meta')) return { ok: true, status: 200, clone() { return this; }, json: async () => ({ data: { title: '穏やか貴族 第1巻', sample: true, type: 'comic', page: { all: 1 } } }) };
+      if (s.includes('/image_url')) return { ok: true, status: 200, clone() { return this; }, json: async () => ({ data: { url: 'https://cdn.example/p0?v=6', meta: [{ isCrypted: false, isScrambled: false, mimetype: 'image/webp', width: 900, height: 1280 }] } }) };
+      return { ok: false, status: 404, clone() { return this; } };
+    },
+    PureZipWriter: class {
+      constructor() { this.files = []; }
+      addFile(name, data) { this.files.push({ name, data }); }
+      download(name) { rsZip = { name, files: this.files.map(f => f.name) }; }
+    },
+    createMangaDownloaderUI: (cfg) => {
+      rsOnDl = cfg.onDownload;
+      return { panel: { style: {}, querySelector: () => null }, jpgInput: { checked: false }, setBusy: () => {}, updateProgress: (p) => rsUi.push(p) };
+    },
+    GM_xmlhttpRequest: ({ onload }) => {
+      const w = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x10, 0, 0, 0, 0x57, 0x45, 0x42, 0x50]);
+      const framed = new Uint8Array(4 + w.length);
+      new DataView(framed.buffer).setUint32(0, w.length, true);
+      framed.set(w, 4);
+      onload?.({ status: 200, response: framed.buffer });
+    }
+  };
+  rsDlCtx.window = rsDlCtx.self = rsDlCtx.top = rsDlCtx.unsafeWindow = rsDlCtx;
+  rsDlCtx.MangaUtils = loadScriptInSandbox('cores/MangaUtils.js', { GM_xmlhttpRequest: rsDlCtx.GM_xmlhttpRequest }).MangaUtils;
+  vm.createContext(rsDlCtx);
+  vm.runInContext(readUtf8('decoders/ReaderStoreTools.js'), rsDlCtx);
+  vm.runInContext(readUtf8('scripts/ReaderStoreDownloader.user.js'), rsDlCtx);
+  for (let i = 0; i < 60 && !rsUi.some(x => x.status === 'Sẵn sàng.'); i++) await new Promise(r => setTimeout(r, 20));
+  await rsOnDl();
+  assert.equal(rsZip?.name, '穏やか貴族 第1巻 (試し読み).zip');
+  assert.deepEqual(rsZip?.files, ['BT0001.txt', '001.webp'], 'Reader Store trang không scramble phải giữ nguyên WEBP Zero-Copy');
+}
+
+// 4v. Kiểm tra JumpSQDownloader (FlippingBook pager.js max level per page + Zero-Copy + hide on /free/)
+{
+  const jsqFetched = [];
+  let jsqOnDl = null;
+  let jsqZip = null;
+  const jsqUi = [];
+  const jsqPager = {
+    pages: {
+      defaults: { substrateFormat: 'jpg', substrateSizes: [650, 960, 1200], substrateSizesReady: 3 },
+      '2': { substrateSizes: [650, 960, 1350, 2050], substrateSizesReady: 4 },
+      structure: ['1', '2']
+    }
+  };
+  const jsqCtx = {
+    console: { log: () => {}, warn: () => {}, error: () => {} },
+    setTimeout, clearTimeout, setInterval: () => 0, clearInterval: () => {},
+    TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, Blob, URL,
+    FBInit: { TITLE: '『増田こうすけ劇場 ギャグマンガ日和GB』試し読み', GUID: 'guid123' },
+    location: { origin: 'https://jumpsq.shueisha.co.jp', pathname: '/free/rensai/gag/read/', search: '', href: 'https://jumpsq.shueisha.co.jp/free/rensai/gag/read/' },
+    document: { body: {}, readyState: 'complete', title: '『増田こうすけ劇場 ギャグマンガ日和GB』試し読み' },
+    fetch: async (u) => {
+      if (String(u).includes('pager.js')) {
+        return { ok: true, status: 200, headers: { get: () => 'application/json' }, text: async () => JSON.stringify(jsqPager) };
+      }
+      return { ok: false, status: 404, headers: { get: () => 'text/html' }, text: async () => '<html>404</html>' };
+    },
+    PureZipWriter: class {
+      constructor() { this.files = []; }
+      addFile(name, data) { this.files.push({ name, data }); }
+      download(name) { jsqZip = { name, files: this.files.map(f => f.name) }; }
+    },
+    createMangaDownloaderUI: (cfg) => {
+      jsqOnDl = cfg.onDownload;
+      return { panel: { style: {}, querySelector: () => null }, jpgInput: { checked: false }, setBusy: () => {}, updateProgress: (p) => jsqUi.push(p) };
+    },
+    GM_xmlhttpRequest: ({ url: reqUrl, onload }) => {
+      jsqFetched.push(reqUrl);
+      onload?.({ status: 200, response: jpgMagic });
+    }
+  };
+  jsqCtx.window = jsqCtx.self = jsqCtx.top = jsqCtx.unsafeWindow = jsqCtx;
+  jsqCtx.MangaUtils = loadScriptInSandbox('cores/MangaUtils.js', { GM_xmlhttpRequest: jsqCtx.GM_xmlhttpRequest }).MangaUtils;
+  vm.createContext(jsqCtx);
+  vm.runInContext(readUtf8('scripts/JumpSQDownloader.user.js'), jsqCtx);
+  for (let i = 0; i < 60 && !jsqUi.some(x => x.status === 'Sẵn sàng.'); i++) await new Promise(r => setTimeout(r, 20));
+  await jsqOnDl();
+  assert.equal(jsqZip?.name, '増田こうすけ劇場 ギャグマンガ日和GB試し読み.zip');
+  assert.deepEqual(jsqZip?.files, ['gag.txt', '001.jpg', '002.jpg']);
+  assert.ok(jsqFetched.some(u => u.includes('page0001_3.jpg')), 'JumpSQ trang 1 phải lấy level 3 JPG');
+  assert.ok(jsqFetched.some(u => u.includes('page0002_4.jpg')), 'JumpSQ trang 2 phải lấy level 4 JPG (không phải .webp 404)');
+
+  // Trang /free/ không có pager.js => không hiện UI
+  let createdOnIndex = false;
+  const idxCtx = {
+    console: { log: () => {}, warn: () => {}, error: () => {} },
+    setTimeout, clearTimeout, setInterval: () => 0, clearInterval: () => {},
+    TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, Blob, URL,
+    location: { origin: 'https://jumpsq.shueisha.co.jp', pathname: '/free/', search: '', href: 'https://jumpsq.shueisha.co.jp/free/' },
+    document: { body: {}, readyState: 'complete', title: '無料試し読み' },
+    fetch: async () => ({ ok: false, status: 404, headers: { get: () => 'text/html' }, text: async () => '<html>404</html>' }),
+    createMangaDownloaderUI: () => { createdOnIndex = true; return { panel: { style: {} }, setBusy: () => {}, updateProgress: () => {} }; },
+    GM_xmlhttpRequest: ({ onload }) => onload?.({ status: 404 })
+  };
+  idxCtx.window = idxCtx.self = idxCtx.top = idxCtx.unsafeWindow = idxCtx;
+  idxCtx.MangaUtils = loadScriptInSandbox('cores/MangaUtils.js', { GM_xmlhttpRequest: idxCtx.GM_xmlhttpRequest }).MangaUtils;
+  vm.createContext(idxCtx);
+  vm.runInContext(readUtf8('scripts/JumpSQDownloader.user.js'), idxCtx);
+  await new Promise(r => setTimeout(r, 40));
+  assert.equal(createdOnIndex, false, 'JumpSQ không được bật UI ở trang danh mục /free/');
+}
+
+// 4w. Kiểm tra SpeedBinbDownloader (Shogakukan Comic + Comic Valkyrie + không hồi quy các adapter cũ)
+{
+  const sbSrc = readUtf8('scripts/SpeedBinbDownloader.user.js');
+  const sbInspSrc = readUtf8('tools/SpeedBinbInspector.user.js');
+  // Đảm bảo đăng ký đầy đủ @match và ADAPTERS
+  assert.ok(sbSrc.includes('@match        https://shogakukan-comic.jp/reader/*'));
+  assert.ok(sbSrc.includes('@match        https://www.comic-valkyrie.com/samplebook/*'));
+  assert.ok(sbSrc.includes('const ShogakukanComicAdapter = {'));
+  assert.ok(sbSrc.includes('EcomiAdapter, ShogakukanComicAdapter, SMangaAdapter'));
+  assert.ok(sbInspSrc.includes("if (url.includes('shogakukan-comic.jp'))"));
+  assert.ok(sbInspSrc.includes("u.hostname.includes('comic-valkyrie.com')"));
+
+  // Kiểm tra runtime isMatch + u0 forwarding trên ShogakukanComicAdapter
+  async function probeSpeedBinbBoot(testUrl, extraDoc) {
+    const requestedUrls = [];
+    const uiUpdates = [];
+    const u = new URL(testUrl);
+    const ctx = {
+      console: { log: () => {}, warn: () => {}, error: () => {} },
+      setTimeout, clearTimeout, setInterval: () => 0, clearInterval: () => {},
+      TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, Blob, URL, URLSearchParams,
+      sessionStorage: { getItem: () => null, setItem: () => {} },
+      localStorage: { getItem: () => null, setItem: () => {} },
+      location: { origin: u.origin, pathname: u.pathname, search: u.search, href: u.href, hostname: u.hostname },
+      document: {
+        body: {}, readyState: 'complete', title: 'Test', referrer: '',
+        getElementById: () => null, querySelector: () => null, querySelectorAll: () => [],
+        ...extraDoc
+      },
+      fetch: async () => ({ ok: false, status: 404 }),
+      createMangaDownloaderUI: (cfg) => ({
+        panel: { style: {}, querySelector: () => null },
+        jpgInput: { checked: false }, setBusy: () => {},
+        updateProgress: (p) => uiUpdates.push({ ...p, title: cfg.title })
+      }),
+      GM_xmlhttpRequest: ({ url: reqUrl, onload }) => {
+        requestedUrls.push(reqUrl);
+        if (reqUrl.includes('bibGetCntntInfo')) {
+          const payload = { result: 1, items: [{ Title: '恋の温度', ContentsServer: 'https://sbc.e-comi.shogakukan.co.jp/', p: 'tok', ctbl: [], ptbl: [] }] };
+          onload?.({ status: 200, response: new TextEncoder().encode(JSON.stringify(payload)).buffer });
+          return;
+        }
+        if (reqUrl.includes('sbcGetCntnt')) {
+          const payload = { ttx: '<t-img src="pages/a.jpg" orgwidth="1000" orgheight="1400">' };
+          onload?.({ status: 200, response: new TextEncoder().encode(JSON.stringify(payload)).buffer });
+          return;
+        }
+        if (reqUrl.includes('samplebook/val_astroking02')) {
+          onload?.({ status: 200, response: new TextEncoder().encode('<div data-ptimg="data/0001.ptimg.json"></div>').buffer });
+          return;
+        }
+        onload?.({ status: 404 });
+      }
+    };
+    ctx.window = ctx.self = ctx.top = ctx.unsafeWindow = ctx;
+    ctx.MangaUtils = loadScriptInSandbox('cores/MangaUtils.js', { GM_xmlhttpRequest: ctx.GM_xmlhttpRequest }).MangaUtils;
+    ctx.SpeedBinbTools = {
+      generateRandomString32: () => 'k'.repeat(32),
+      getDecryptedTable: () => []
+    };
+    vm.createContext(ctx);
+    vm.runInContext(sbSrc, ctx);
+    await new Promise(r => setTimeout(r, 80));
+    return { requestedUrls, uiUpdates };
+  }
+
+  const sg = await probeSpeedBinbBoot('https://shogakukan-comic.jp/reader/speed.php?cid=098736880000f0000000_792&u0=1', {
+    getElementById: (id) => id === 'content' ? { dataset: { ptbinb: 'https://shogakukan-comic.jp/reader/sws/bibGetCntntInfo.php' }, getAttribute: () => 'https://shogakukan-comic.jp/reader/sws/bibGetCntntInfo.php' } : null
+  });
+  assert.ok(sg.requestedUrls.some(u => u.includes('bibGetCntntInfo.php') && u.includes('u0=1')), 'ShogakukanComic phải chuyển tiếp tham số u0=1');
+  assert.ok(sg.requestedUrls.some(u => u.includes('sbcGetCntnt.php') && u.includes('u0=1')), 'ShogakukanComic sbcGetCntnt phải giữ u0=1');
+  assert.ok(sg.uiUpdates.some(u => u.title === '小学館コミック'), 'ShogakukanComic phải hiển thị đúng tên 小学館コミック');
+
+  const vk = await probeSpeedBinbBoot('https://www.comic-valkyrie.com/samplebook/val_astroking02/', { title: 'アストロキング 第2話' });
+  assert.ok(vk.uiUpdates.some(u => u.title === 'Comic Valkyrie'), 'Comic Valkyrie phải match vào PTImgAdapter với nhãn Comic Valkyrie');
+
+  // Non-regression: e-comi vẫn giữ nguyên vm=2 và nhãn e-Comic Store
+  const ec = await probeSpeedBinbBoot('https://e-comi.shogakukan.co.jp/speedreader?cid=abc&u0=1', {
+    getElementById: (id) => id === 'content' ? { dataset: { ptbinb: '/sws/apis/bibGetCntntInfo' }, getAttribute: () => '/sws/apis/bibGetCntntInfo' } : null
+  });
+  assert.ok(ec.requestedUrls.some(u => u.includes('sbcGetCntnt.php') && u.includes('vm=2')), 'e-comi cũ không được mất cờ vm=2');
+  assert.ok(ec.uiUpdates.some(u => u.title === 'e-Comic Store'), 'e-comi cũ phải giữ nguyên nhãn e-Comic Store');
+}
+
+// 4u2. Kiểm tra ReaderStoreTools dynamic origin + X-Nmr capture cho au Book Pass (tránh DEVICE_CHANGED)
+{
+  let capturedNmrHeader = '';
+  const auCtx = loadScriptInSandbox('decoders/ReaderStoreTools.js', {
+    location: { origin: 'https://viewer.bookpass.auone.jp', href: 'https://viewer.bookpass.auone.jp/viewer/#LT999/uuid=uau&token=tau&v=1&type=comic' },
+    document: {},
+    setTimeout,
+    URL, URLSearchParams,
+    crypto: { randomUUID: () => 'fallback-uuid-should-not-use' },
+    fetch: async (u, init) => {
+      if (String(u).includes('/meta')) {
+        capturedNmrHeader = init?.headers?.['X-Nmr'] || '';
+        return { ok: true, status: 200, clone() { return this; }, json: async () => ({ data: { title: 'au test', type: 'comic', page: { all: 5 } } }) };
+      }
+      return { ok: true, status: 200, clone() { return this; }, json: async () => ({}) };
+    }
+  });
+  // Trang viewer gọi /bookmark kèm X-Nmr thật trước
+  await auCtx.fetch('https://viewer.bookpass.auone.jp/viewer/LT999/bookmark', { headers: { 'X-Nmr': 'real-page-nmr-123' } });
+  const ctxAu = await auCtx.ReaderStoreTools.initContext('https://viewer.bookpass.auone.jp/viewer/#LT999/uuid=uau&token=tau&v=1&type=comic');
+  assert.equal(ctxAu.viewerBase, 'https://viewer.bookpass.auone.jp/viewer');
+  assert.equal(ctxAu.nmr, 'real-page-nmr-123', 'Phải tái sử dụng X-Nmr của viewer để tránh lỗi DEVICE_CHANGED');
+  assert.equal(capturedNmrHeader, 'real-page-nmr-123');
+}
+
+// 4x. Kiểm tra FodFujiDownloader (CloudFront double-slash // + Zk-Web-Version + reuse AmebaMangaTools)
+{
+  let fodOnDl = null;
+  let fodZip = null;
+  const fodUi = [];
+  const fodImgUrls = [];
+  let fodZkHeader = '';
+  const fodCtx = {
+    console: { log: () => {}, warn: () => {}, error: () => {} },
+    setTimeout, clearTimeout, setInterval: () => 0, clearInterval: () => {},
+    TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, Blob, URL, BigInt,
+    location: { origin: 'https://manga.fod.fujitv.co.jp', pathname: '/viewer/2587139/BT000258713900100101', search: '', href: 'https://manga.fod.fujitv.co.jp/viewer/2587139/BT000258713900100101' },
+    document: { body: {}, readyState: 'complete', title: 'FOD', createElement: () => ({ width: 0, height: 0, getContext: () => ({ drawImage: () => {} }), toBlob: cb => cb(new Blob([new Uint8Array([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])], { type: 'image/png' })) }) },
+    fetch: async (u, init) => {
+      const s = String(u);
+      if (s.includes('/web/books/licenceKey')) {
+        fodZkHeader = init?.headers?.['Zk-Web-Version'] || '';
+        return {
+          ok: true, status: 200,
+          json: async () => ({
+            GUARDIAN_SERVER: 'https://378783b0.manga.fod.fujitv.co.jp/books_file/',
+            ADDITIONAL_QUERY_STRING: '',
+            book_data: { title: '羊の皮を着たケモノ【SS付き電子限定版】', s3_key: 'browser\\/abc\\/def\\/', imaged_reflow: false },
+            pages_data: { keys: ['5316f9'] }
+          })
+        };
+      }
+      fodImgUrls.push(s);
+      return { ok: true, status: 200, arrayBuffer: async () => jpgMagic };
+    },
+    PureZipWriter: class {
+      constructor() { this.files = []; }
+      addFile(name, data) { this.files.push({ name, data }); }
+      download(name) { fodZip = { name, files: this.files.map(f => f.name) }; }
+    },
+    createMangaDownloaderUI: (cfg) => {
+      fodOnDl = cfg.onDownload;
+      return { panel: { style: {}, querySelector: () => null }, jpgInput: { checked: false }, setBusy: () => {}, updateProgress: (p) => fodUi.push(p) };
+    },
+    GM_xmlhttpRequest: ({ onload }) => onload?.({ status: 404 })
+  };
+  fodCtx.window = fodCtx.self = fodCtx.top = fodCtx.unsafeWindow = fodCtx;
+  fodCtx.MangaUtils = loadScriptInSandbox('cores/MangaUtils.js', { GM_xmlhttpRequest: fodCtx.GM_xmlhttpRequest }).MangaUtils;
+  fodCtx.MangaUtils.loadImage = async () => ({ naturalWidth: 1000, naturalHeight: 1400 });
+  vm.createContext(fodCtx);
+  vm.runInContext(readUtf8('decoders/AmebaMangaTools.js'), fodCtx);
+  vm.runInContext(readUtf8('scripts/FodFujiDownloader.user.js'), fodCtx);
+  for (let i = 0; i < 60 && !fodUi.some(x => x.status === 'Sẵn sàng.'); i++) await new Promise(r => setTimeout(r, 20));
+  await fodOnDl();
+  assert.equal(fodZkHeader, '1.3.5');
+  assert.equal(fodImgUrls[0], 'https://378783b0.manga.fod.fujitv.co.jp/books_file//browser//abc//def//1.jpg', 'FOD phải giữ nguyên double-slash // khớp CloudFront-Policy');
+  assert.equal(fodZip?.name, '羊の皮を着たケモノ.zip');
+  assert.deepEqual(fodZip?.files, ['BT000258713900100101.txt', '001.png']);
+}
+
+// 4y. Kiểm tra SokuyomiTools + SokuyomiDownloader (4x4 transpose + 3px right remainder + Auth capture + chapter)
+{
+  const syDrawOps = [];
+  let syOnDl = null;
+  let syZip = null;
+  let syAuthSent = '';
+  const syUi = [];
+  const syCtx = {
+    console: { log: () => {}, warn: () => {}, error: () => {} },
+    setTimeout, clearTimeout, setInterval: () => 0, clearInterval: () => {},
+    TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, Blob, URL,
+    location: { origin: 'https://sokuyomi.jp', pathname: '/viewer/chapter/ch123/', search: '', href: 'https://sokuyomi.jp/viewer/chapter/ch123/' },
+    document: { body: { contains: () => true, appendChild: () => {} }, documentElement: {}, readyState: 'complete', title: '話ビューア', createElement: () => ({ width: 0, height: 0, getContext: () => ({ drawImage: (...a) => syDrawOps.push(a) }), toBlob: cb => cb(new Blob([new Uint8Array([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])], { type: 'image/png' })) }) },
+    fetch: async (u, init) => {
+      if (String(u).includes('api.sokuyomi.jp/graphql') && init?.body) {
+        syAuthSent = init?.headers?.Authorization || '';
+        return {
+          ok: true, status: 200,
+          json: async () => ({
+            data: {
+              getChapterViewer: {
+                current_chapter: { name: '虎王の花嫁さん Episode1(1)', title: { name: '虎王の花嫁さん', slug: 's1' } },
+                chapter_pages: [
+                  { page_number: 2, key: 'chapter/ch123/p2.webp' },
+                  { page_number: 1, key: 'chapter/ch123/p1.webp' }
+                ]
+              }
+            }
+          })
+        };
+      }
+      return { ok: true, status: 200, json: async () => ({}) };
+    },
+    PureZipWriter: class {
+      constructor() { this.files = []; }
+      addFile(name, data) { this.files.push({ name, data }); }
+      download(name) { syZip = { name, files: this.files.map(f => f.name) }; }
+    },
+    createMangaDownloaderUI: (cfg) => {
+      syOnDl = cfg.onDownload;
+      return { panel: { style: {}, querySelector: () => null }, jpgInput: { checked: false }, setBusy: () => {}, updateProgress: (p) => syUi.push(p) };
+    },
+    GM_xmlhttpRequest: ({ onload }) => onload?.({ status: 200, response: new Uint8Array([0x52, 0x49, 0x46, 0x46, 1, 0, 0, 0, 0x57, 0x45, 0x42, 0x50]).buffer })
+  };
+  syCtx.window = syCtx.self = syCtx.top = syCtx.unsafeWindow = syCtx;
+  syCtx.MangaUtils = loadScriptInSandbox('cores/MangaUtils.js', { GM_xmlhttpRequest: syCtx.GM_xmlhttpRequest }).MangaUtils;
+  syCtx.MangaUtils.loadImage = async () => ({ naturalWidth: 1303, naturalHeight: 2048 });
+  vm.createContext(syCtx);
+  vm.runInContext(readUtf8('decoders/SokuyomiTools.js'), syCtx);
+  // Kiểm tra bắt Authorization header từ request của trang
+  syCtx.fetch('https://api.sokuyomi.jp/graphql', { headers: { Authorization: 'Bearer tok-xyz' } });
+  vm.runInContext(readUtf8('scripts/SokuyomiDownloader.user.js'), syCtx);
+  for (let i = 0; i < 60 && !syUi.some(x => x.status === 'Sẵn sàng.'); i++) await new Promise(r => setTimeout(r, 20));
+  await syOnDl();
+  assert.equal(syAuthSent, 'Bearer tok-xyz', 'Sokuyomi phải đính kèm Authorization nếu bắt được');
+  assert.equal(syZip?.name, '虎王の花嫁さん Episode1(1).zip', 'Sokuyomi không được lặp tên truyện');
+  assert.deepEqual(syZip?.files, ['ch123.txt', '001.png', '002.png']);
+  // 16 tiles + 1 dải phải 3px = 17 drawImage/trang => 34 tổng
+  assert.equal(syDrawOps.length, 34, 'Sokuyomi 1303x2048 phải giữ nguyên mép phải 3px');
+  assert.deepEqual(syDrawOps[16].slice(1), [1300, 0, 3, 2048, 1300, 0, 3, 2048]);
+}
+
+// 4z. Kiểm tra LineMangaTools + LineMangaDownloader (Webtoon Zero-Copy + Horizontal Base-35 + title dedup)
+{
+  const lmCtx = loadScriptInSandbox('decoders/LineMangaTools.js', { location: { origin: 'https://manga.line.me', href: 'https://manga.line.me/book/viewer?id=Z1' }, document: {} });
+  const LT = lmCtx.LineMangaTools;
+
+  // Webtoon HTML (lọc inline_ads_banner)
+  const webtoonHtml = `
+    var isPortal = false;
+    imgs[0] = {
+      'url': 'https://cdn-manga-static-file-origin.ldf-static.net/router/book/private/a.jpg',
+    };
+    imgs[1] = {
+      'url': 'https://cdn-manga-static-file-origin.ldf-static.net/inline_ads_banner/ad.jpg',
+    };
+    imgs[2] = {
+      'url': 'https://cdn-manga-static-file-origin.ldf-static.net/router/book/private/b.jpg',
+    };
+  `;
+  const wt = LT.parseViewerHtml(webtoonHtml);
+  assert.equal(wt.isPortal, false);
+  assert.equal(wt.pages.length, 2, 'LINE Webtoon phải lọc bỏ inline_ads_banner');
+  assert.equal(wt.pages[0].scrambled, false);
+
+  // Horizontal Base-35 HTML
+  const portalHtml = `
+    var isPortal = true;
+    portal_pages[0] = {
+      'url': 'https://cdn-manga-static-file-origin.ldf-static.net/tok123',
+      'metadata': {
+        'hc': 2,
+        'bwd': 64,
+        'm': []
+      }
+    };
+    portal_pages[0].metadata.m[0] = '1';
+    portal_pages[0].metadata.m[1] = '0';
+  `;
+  const pt = LT.parseViewerHtml(portalHtml);
+  assert.equal(pt.isPortal, true);
+  assert.equal(pt.pages.length, 1);
+  assert.equal(pt.pages[0].scrambled, true);
+  assert.equal(pt.pages[0].hc, 2);
+  assert.equal(pt.pages[0].bwd, 64);
+  assert.equal(parseInt('a3', 35), 353, 'Kiểm tra giải mã base-35');
+
+  const lmDraws = [];
+  LT.descrambleToCanvas({ naturalWidth: 150, naturalHeight: 80 }, pt.pages[0], {
+    width: 0, height: 0, getContext: () => ({ drawImage: (...a) => lmDraws.push(a) })
+  });
+  // right strip (128,0,22,80) + bottom strip (0,64,128,16) + 2 tiles = 4 ops
+  assert.equal(lmDraws.length, 4, 'LINE Base-35 phải giữ nguyên mép phải & đáy');
+
+  // Title dedup checks
+  assert.equal(LT.cleanLineTitle('第1話 塔の頂上 | 俺だけレベルMAXなビギナー(作者) | LINE マンガ', 'Z1'), '俺だけレベルMAXなビギナー - 第1話 塔の頂上');
+  assert.equal(LT.cleanLineTitle('第1話 第1話 謎の転校生 | ちょべりぶ(玖保キリコ) | LINE マンガ', 'B1'), 'ちょべりぶ - 第1話 謎の転校生');
+  assert.equal(LT.cleanLineTitle('雑用付与術師（コミック） 雑用付与術師（コミック） ： 1｜アラカワシン｜LINE マンガ', 'B2'), '雑用付与術師（コミック） ： 1');
+}
+
+// 4aa. Kiểm tra StartsBookDownloader (/comic/*/book/* Direct CDN + Fastly native JPEG Accept + xhtml fallback)
+{
+  const sbReqHeaders = [];
+  const sbFetchedUrls = [];
+  let sbOnDl = null;
+  let sbZip = null;
+  const sbUi = [];
+  const sbCtx = {
+    console: { log: () => {}, warn: () => {}, error: () => {} },
+    setTimeout, clearTimeout, setInterval: () => 0, clearInterval: () => {},
+    TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, Blob, URL,
+    location: { origin: 'https://www.no-ichigo.jp', pathname: '/comic/noicomi/book/n488/n1', search: '', href: 'https://www.no-ichigo.jp/comic/noicomi/book/n488/n1' },
+    document: {
+      body: {}, readyState: 'complete', title: 'タイトル 作画／蜂野なえ | 野いちご',
+      documentElement: { innerHTML: '<img class="placeholder" data-src="/img/comic/7112/page_id.json">' },
+      querySelector: (sel) => sel === '#content-comic h2' ? { textContent: '気高き守護神\u00a0\u00a0[第1話]\u00a0無能な少女の嫁ぎ先' } : null,
+      querySelectorAll: () => []
+    },
+    fetch: async (u) => {
+      const s = String(u);
+      if (s.endsWith('/img/comic/7112/page_id.json')) {
+        return { ok: true, status: 200, json: async () => ['p-cover', 'p-001', 'p-okuduke'] };
+      }
+      if (s.endsWith('/img/comic/7112/p-okuduke.xhtml')) {
+        return { ok: true, status: 200, text: async () => '<image xlink:href="/img/comic/7112/okuduke.jpg"></image>' };
+      }
+      return { ok: false, status: 404 };
+    },
+    PureZipWriter: class {
+      constructor() { this.files = []; }
+      addFile(name, data) { this.files.push({ name, data }); }
+      download(name) { sbZip = { name, files: this.files.map(f => f.name) }; }
+    },
+    createMangaDownloaderUI: (cfg) => {
+      sbOnDl = cfg.onDownload;
+      return { panel: { style: {}, querySelector: () => null }, jpgInput: { checked: false }, setBusy: () => {}, updateProgress: (p) => sbUi.push(p) };
+    },
+    GM_xmlhttpRequest: ({ url: reqUrl, headers, onload }) => {
+      sbFetchedUrls.push(reqUrl);
+      sbReqHeaders.push(headers || {});
+      onload?.({ status: 200, response: jpgMagic });
+    }
+  };
+  sbCtx.window = sbCtx.self = sbCtx.top = sbCtx.unsafeWindow = sbCtx;
+  sbCtx.MangaUtils = loadScriptInSandbox('cores/MangaUtils.js', { GM_xmlhttpRequest: sbCtx.GM_xmlhttpRequest }).MangaUtils;
+  vm.createContext(sbCtx);
+  vm.runInContext(readUtf8('scripts/StartsBookDownloader.user.js'), sbCtx);
+  for (let i = 0; i < 60 && !sbUi.some(x => x.status === 'Sẵn sàng.'); i++) await new Promise(r => setTimeout(r, 20));
+  await sbOnDl();
+  assert.equal(sbZip?.name, '気高き守護神 - 第1話 無能な少女の嫁ぎ先.zip');
+  assert.deepEqual(sbZip?.files, ['n488_n1.txt', '001.jpg', '002.jpg', '003.jpg']);
+  assert.ok(sbFetchedUrls.some(u => u.endsWith('/img/comic/7112/cover.jpg')));
+  assert.ok(sbFetchedUrls.some(u => u.endsWith('/img/comic/7112/i-001.jpg')));
+  assert.ok(sbFetchedUrls.some(u => u.endsWith('/img/comic/7112/okuduke.jpg')));
+  assert.ok(sbReqHeaders[0]?.Accept?.includes('image/jpeg'), 'StartsBook phải gửi Accept: image/jpeg để lấy JPEG gốc từ Fastly IO');
+}
+
+// 4ab. Kiểm tra OzComicsDownloader (loại trừ banner <a><img></a> + title + Fastly native JPEG + ẩn ở bài thường)
+{
+  const ozReqHeaders = [];
+  const ozFetchedUrls = [];
+  let ozOnDl = null;
+  let ozZip = null;
+  const ozUi = [];
+  const ozImgNodes = [
+    { getAttribute: (k) => k === 'src' ? '/Content/upload/images/P1.jpg' : '深夜3時のくろねこ喫茶3 １P' },
+    { getAttribute: (k) => k === 'src' ? '/Content/upload/images/P2.jpg' : '深夜3時のくろねこ喫茶3 2P' }
+  ];
+  const ozCtx = {
+    console: { log: () => {}, warn: () => {}, error: () => {} },
+    setTimeout, clearTimeout, setInterval: () => 0, clearInterval: () => {},
+    TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, Blob, URL,
+    location: { origin: 'https://www.ozmall.co.jp', pathname: '/topics/article/47876/', search: '', href: 'https://www.ozmall.co.jp/topics/article/47876/' },
+    document: {
+      body: { innerText: 'OZcomics' }, readyState: 'complete',
+      title: '深夜3時のくろねこ喫茶3【第10話-1】| オニオングラタンスープ - OZmall',
+      querySelectorAll: (sel) => sel === '.cmp__img-item > img[src*="/Content/upload/images/"]' ? ozImgNodes : []
+    },
+    PureZipWriter: class {
+      constructor() { this.files = []; }
+      addFile(name, data) { this.files.push({ name, data }); }
+      download(name) { ozZip = { name, files: this.files.map(f => f.name) }; }
+    },
+    createMangaDownloaderUI: (cfg) => {
+      ozOnDl = cfg.onDownload;
+      return { panel: { style: {}, querySelector: () => null }, jpgInput: { checked: false }, setBusy: () => {}, updateProgress: (p) => ozUi.push(p) };
+    },
+    GM_xmlhttpRequest: ({ url: reqUrl, headers, onload }) => {
+      ozFetchedUrls.push(reqUrl);
+      ozReqHeaders.push(headers || {});
+      onload?.({ status: 200, response: jpgMagic });
+    }
+  };
+  ozCtx.window = ozCtx.self = ozCtx.top = ozCtx.unsafeWindow = ozCtx;
+  ozCtx.MangaUtils = loadScriptInSandbox('cores/MangaUtils.js', { GM_xmlhttpRequest: ozCtx.GM_xmlhttpRequest }).MangaUtils;
+  vm.createContext(ozCtx);
+  vm.runInContext(readUtf8('scripts/OzComicsDownloader.user.js'), ozCtx);
+  for (let i = 0; i < 60 && !ozUi.some(x => x.status === 'Sẵn sàng.'); i++) await new Promise(r => setTimeout(r, 20));
+  await ozOnDl();
+  assert.equal(ozZip?.name, '深夜3時のくろねこ喫茶3 - 第10話-1 オニオングラタンスープ.zip');
+  assert.deepEqual(ozZip?.files, ['47876.txt', '001.jpg', '002.jpg']);
+  assert.ok(ozReqHeaders[0]?.Accept?.includes('image/jpeg'), 'OZcomics phải gửi Accept: image/jpeg để lấy JPEG gốc từ Fastly IO');
+
+  // Verify MangaDownloader pathname split for StartsPublishing vs StartsBook
+  if (hasMd) {
+    const mdRaw = readUtf8('MangaDownloader.user.js');
+    assert.ok(mdRaw.includes('SCRIPT_CONFIGS.STARTSBOOK.script'), 'MangaDownloader phải route /comic/*/book/* sang StartsBookDownloader');
+  }
+}
+
+// 4ac. Kiểm tra GigaViewer /embed iframe (morning.kodansha.co.jp nhúng comic-days.com/episode/.../embed)
+{
+  const gigaSrc = readUtf8('scripts/GigaViewerDownloader.user.js');
+  const gigaInspSrc = readUtf8('tools/GigaViewerInspector.user.js');
+  assert.ok(gigaSrc.includes('isGigaEmbed'), 'GigaViewerDownloader phải cho phép chạy trong /embed iframe');
+  assert.ok(gigaInspSrc.includes('isGigaEmbed'), 'GigaViewerInspector phải cho phép chạy trong /embed iframe');
+
+  function runGigaIframeProbe(pathname) {
+    let uiCreated = false;
+    const fakeWin = {
+      console: { log: () => {}, warn: () => {}, error: () => {} },
+      setTimeout, clearTimeout, setInterval: () => 0, clearInterval: () => {},
+      URL,
+      localStorage: { getItem: () => null, setItem: () => {} },
+      location: { origin: 'https://comic-days.com', hostname: 'comic-days.com', pathname, href: `https://comic-days.com${pathname}` },
+      document: {
+        body: {}, readyState: 'complete', title: 'Test | モーニング・ツー',
+        getElementById: () => null, querySelector: () => null, createElement: () => ({})
+      },
+      createMangaDownloaderUI: () => {
+        uiCreated = true;
+        return { panel: { style: {}, querySelector: () => null }, setBusy: () => {}, updateProgress: () => {} };
+      }
+    };
+    fakeWin.window = fakeWin.self = fakeWin.unsafeWindow = fakeWin;
+    fakeWin.top = {}; // giả lập đang nằm bên trong iframe
+    vm.createContext(fakeWin);
+    vm.runInContext(gigaSrc, fakeWin);
+    return uiCreated;
+  }
+
+  assert.equal(runGigaIframeProbe('/episode/2550912965579512783/embed'), true, 'GigaViewer phải chạy được bên trong /episode/<id>/embed iframe');
+  assert.equal(runGigaIframeProbe('/banner'), false, 'GigaViewer phải tiếp tục bỏ qua iframe thường không phải /embed');
+}
+
+// 4ad. Kiểm tra toàn bộ tools/*Inspector.user.js dùng đúng API createInspectorUI (onPreview + onDownload)
+{
+  const toolFiles = walkJs('tools').filter(p => p.endsWith('Inspector.user.js'));
+  for (const rel of toolFiles) {
+    const src = readUtf8(rel);
+    if (!src.includes('cores/InspectorUI.js')) continue;
+    assert.ok(!src.includes('createMangaInspectorUI'), `${rel} gọi nhầm API createMangaInspectorUI không tồn tại`);
+    assert.ok(src.includes('createInspectorUI'), `${rel} thiếu gọi createInspectorUI`);
+    assert.ok(src.includes('onPreview'), `${rel} thiếu callback onPreview`);
+    assert.ok(src.includes('onDownload'), `${rel} thiếu callback onDownload`);
+  }
+}
+
+console.log('✓ [4/5] Unit test PureZipWriter, MangaUtils, BambiTools, KadokawaTools, FuproTools, InspectorUI, ComicFuzDownloader, ShincomiDownloader, LulumiruTools, SixBMangaDownloader, 6 Direct + LezhinJP + MangaHot + ZeusAlphapolis + MTZ + AmebaManga + ReaderStore/auBookPass + JumpSQ + SpeedBinb + FOD + Sokuyomi + LINEManga + StartsBook + OZcomics + GigaEmbed đạt');
 
 // 5. Kiểm tra link README.md
 const readme = readUtf8('README.md');

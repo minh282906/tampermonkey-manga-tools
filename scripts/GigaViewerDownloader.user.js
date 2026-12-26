@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GigaViewer Universal Downloader
 // @namespace    https://github.com/minh282906/tampermonkey-manga-tools
-// @version      3.0.1
+// @version      3.0.2
 // @icon         https://files.catbox.moe/tpd5zq.png
 // @description  Tải truyện từ hơn 20 trang web GigaViewer (ShonenJump+, Tonari no Young Jump, Sunday Webry, Comic Days, Kurage Bunch, MAGCOMI, Comic Gardo, Comic Zenon, Web Action, Comic Trail, Feel Web, Comic Earth Star, Comic Border, COMIC OGYAAA!!, Comic Seasons, COMIC Y-OURS, Ichicomi, Manga Time Square, OUR FEEL, &Sofa, Morning two, 月マガ基地, Biblio Sirius, Comic Bunch Kai).
 // @match        https://comic-action.com/*
@@ -84,7 +84,8 @@
   const DOC = WIN.document;
   const sleep = ms => new Promise(resolve => WIN.setTimeout(resolve, ms));
 
-  if (WIN.top !== WIN.self) return;
+  const isGigaEmbed = /\/(?:episode|volume|magazine)\/\d+\/embed(?:\/|$)/i.test(WIN.location.pathname || '');
+  if (WIN.top !== WIN.self && !isGigaEmbed) return;
 
   const state = {
     running: false,

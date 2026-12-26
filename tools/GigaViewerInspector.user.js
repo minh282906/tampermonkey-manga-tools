@@ -43,7 +43,8 @@
   const WIN = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
   const DOC = WIN.document;
   const sleep = ms => new Promise(r => setTimeout(r, ms));
-  if (WIN.top !== WIN.self) return;
+  const isGigaEmbed = /\/(?:episode|volume|magazine)\/\d+\/embed(?:\/|$)/i.test(WIN.location.pathname || '');
+  if (WIN.top !== WIN.self && !isGigaEmbed) return;
 
   function descrambleGigaViewer(img) {
     const w = img.naturalWidth, h = img.naturalHeight;

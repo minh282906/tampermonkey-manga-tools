@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SpeedBinb Inspector
 // @namespace    https://github.com/minh282906/tampermonkey-manga-tools
-// @version      2.3.0
+// @version      2.3.1
 // @description  Inspector soi ma trận, rãnh đệm Gutter và tải đối chiếu 2 bản ảnh cho BookLive, Cmoa, Yanmaga, GauGau Monster+, ...
 // @author       anonymous & AI
 // @match        https://booklive.jp/*
@@ -20,6 +20,9 @@
 // @match        https://binb.bricks.pub/contents/*
 // @match        https://*.bookhodai.jp/speedreader/*
 // @match        https://e-comi.shogakukan.co.jp/*
+// @match        https://shogakukan-comic.jp/reader/*
+// @match        https://www.comic-valkyrie.com/samplebook/*
+// @match        https://comic-valkyrie.com/samplebook/*
 // @match        https://www.s-manga.net/*
 // @match        https://s-manga.net/*
 // @match        https://sp.handycomic.jp/*
@@ -365,6 +368,52 @@
       return { site: "e-Comi", cid, ctbl, ptbl, files };
     }
 
+    // I2. SHOGAKUKAN COMIC (shogakukan-comic.jp/reader/*)
+    if (url.includes('shogakukan-comic.jp')) {
+      const params = new URL(url).searchParams;
+      const cid = params.get('cid') || DOC.getElementById('content')?.dataset?.ptbinbCid;
+      if (!cid) return null;
+
+      const ptbinbRel = DOC.getElementById('content')?.dataset?.ptbinb || "https://shogakukan-comic.jp/reader/sws/bibGetCntntInfo.php";
+      const k = Tools.generateRandomString32(cid);
+      const apiUrl = new URL(ptbinbRel, location.href);
+      apiUrl.searchParams.set("cid", cid);
+      apiUrl.searchParams.set("k", k);
+      apiUrl.searchParams.set("dmytime", Date.now());
+
+      const uParams = Array.from({ length: 10 }, (_, i) => {
+        const val = params.get(`u${i}`);
+        if (val) apiUrl.searchParams.set(`u${i}`, val);
+        return val ? `&u${i}=${encodeURIComponent(val)}` : '';
+      }).join('');
+
+      const infoBuf = await Utils.fetchBuffer(apiUrl.href);
+      const info = JSON.parse(new TextDecoder().decode(infoBuf));
+      const item = info.items?.[0];
+      if (!item?.ContentsServer || !item?.p) return null;
+
+      const serverBase = item.ContentsServer.replace(/\/?$/, '/');
+      const p = item.p;
+      const ctbl = Tools.getDecryptedTable(cid, k, item.ctbl);
+      const ptbl = Tools.getDecryptedTable(cid, k, item.ptbl);
+
+      const cntntUrl = `${serverBase}sbcGetCntnt.php?cid=${cid}&p=${p}&dmytime=${Date.now()}${uParams}`;
+      const cntntBuf = await Utils.fetchBuffer(cntntUrl);
+      const { ttx } = JSON.parse(new TextDecoder().decode(cntntBuf));
+
+      const files = [], seen = new Set();
+      for (const m of ttx.matchAll(/<(?:t-img|img)[^>]+src=["']?([^"'\s>]+)["']?[^>]*>/gi)) {
+        const filename = m[1];
+        if (filename && !seen.has(filename)) {
+          seen.add(filename);
+          const imgSrc = `${serverBase}sbcGetImg.php?cid=${cid}&src=${encodeURIComponent(filename)}&p=${p}&q=0${uParams}`;
+          files.push({ filename, src: imgSrc });
+        }
+      }
+
+      return { site: "小学館コミック", cid, ctbl, ptbl, files };
+    }
+
     // J. S-MANGA (s-manga.net)
     if (url.includes('s-manga.net')) {
       const cid = new URL(url).searchParams.get('cid') || DOC.getElementById('content')?.dataset?.ptbinbCid;
@@ -545,6 +594,8 @@
       else if (p.includes('/astir/')) siteName = "Comic Astir";
     } else if (u.hostname.includes('comic-porta.com') && /\/p_data\//.test(p)) {
       isPTImg = true; siteName = "Comic Porta";
+    } else if (u.hostname.includes('comic-valkyrie.com') && /\/samplebook\//.test(p)) {
+      isPTImg = true; siteName = "Comic Valkyrie";
     } else if (u.hostname.includes('televikun-super-hero-comics.com')) {
       const segs = p.split('/').filter(Boolean);
       if (segs.length >= 3 && segs[0] === 'rensai') {

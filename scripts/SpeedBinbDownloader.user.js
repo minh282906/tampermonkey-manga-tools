@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SpeedBinb Universal Downloader
 // @namespace    https://github.com/minh282906/tampermonkey-manga-tools
-// @version      4.0.1
+// @version      4.0.2
 // @icon         https://www.voyager.co.jp/products/pt/images/service_logo_01.jpg
 // @description  Tải manga trên các nền tảng SpeedBinb (Booklive, Comic Cmoa, Yanmaga, GauGau Monster+, ...).
 // @author       anonymous & AI
@@ -21,6 +21,9 @@
 // @match        https://binb.bricks.pub/contents/*
 // @match        https://*.bookhodai.jp/speedreader/*
 // @match        https://e-comi.shogakukan.co.jp/*
+// @match        https://shogakukan-comic.jp/reader/*
+// @match        https://www.comic-valkyrie.com/samplebook/*
+// @match        https://comic-valkyrie.com/samplebook/*
 // @match        https://www.s-manga.net/*
 // @match        https://s-manga.net/*
 // @match        https://sp.handycomic.jp/*
@@ -63,6 +66,10 @@
 // @connect      e-comi.shogakukan.co.jp
 // @connect      *.e-comi.shogakukan.co.jp
 // @connect      sbc.e-comi.shogakukan.co.jp
+// @connect      shogakukan-comic.jp
+// @connect      *.shogakukan-comic.jp
+// @connect      comic-valkyrie.com
+// @connect      *.comic-valkyrie.com
 // @connect      s-manga.net
 // @connect      *.s-manga.net
 // @connect      mangabroadcast.jp
@@ -1142,6 +1149,97 @@
     }
   };
 
+  // 9b. SHOGAKUKAN COMIC (shogakukan-comic.jp/reader/*)
+  const ShogakukanComicAdapter = {
+    id: "shogakukan-comic",
+    name: "小学館コミック",
+    theme: { color: "#e60012", bg: "#ffffff", text: "#e60012", top: "43.2px" },
+
+    isMatch: (url) => {
+      if (!url.includes("shogakukan-comic.jp")) return false;
+      try {
+        const u = new URL(url, WIN.location.origin);
+        return u.pathname.includes("/reader/") || Boolean(u.searchParams.get('cid'));
+      } catch (e) {
+        return url.includes("/reader/");
+      }
+    },
+
+    getCid: () => {
+      try {
+        const cid = new URL(WIN.location.href).searchParams.get('cid');
+        if (cid && cid.trim()) return cid.trim();
+      } catch (e) {}
+      const attr = DOC.getElementById('content')?.getAttribute('data-ptbinb-cid') || DOC.getElementById('content')?.dataset?.ptbinbCid;
+      return (attr && attr.trim()) ? attr.trim() : "ShogakukanComic_Episode";
+    },
+
+    fetchManifest: async function(cid, Tools, Utils) {
+      const contentEl = DOC.getElementById('content');
+      const ptbinb = contentEl?.dataset?.ptbinb || contentEl?.getAttribute('data-ptbinb') || "https://shogakukan-comic.jp/reader/sws/bibGetCntntInfo.php";
+      const randomString = Tools.generateRandomString32(cid);
+
+      const apiUrl = new URL(ptbinb, WIN.location.href);
+      apiUrl.searchParams.set("cid", cid);
+      apiUrl.searchParams.set("k", randomString);
+      apiUrl.searchParams.set("dmytime", Date.now());
+
+      const curParams = new URL(WIN.location.href).searchParams;
+      const uParams = Array.from({ length: 10 }, (_, i) => {
+        const val = curParams.get(`u${i}`);
+        if (val) apiUrl.searchParams.set(`u${i}`, val);
+        return val ? `&u${i}=${encodeURIComponent(val)}` : '';
+      }).join('');
+
+      const infoBuf = await Utils.fetchBuffer(apiUrl.href);
+      const infoJson = JSON.parse(new TextDecoder().decode(infoBuf));
+      const data = infoJson.items?.[0];
+      if (!data?.ContentsServer || !data?.p) throw new Error("Không lấy được phiên đọc từ shogakukan-comic.jp.");
+
+      const serverBase = data.ContentsServer.replace(/\/?$/, '/');
+      const config = {
+        title: data.Title || data.title || "",
+        subTitle: data.SubTitle || data.subtitle || "",
+        contentServer: serverBase,
+        p: data.p,
+        ctbl: Tools.getDecryptedTable(cid, randomString, data.ctbl),
+        ptbl: Tools.getDecryptedTable(cid, randomString, data.ptbl)
+      };
+
+      const cntntUrl = `${serverBase}sbcGetCntnt.php?cid=${cid}&p=${config.p}&dmytime=${Date.now()}${uParams}`;
+      const cntntBuf = await Utils.fetchBuffer(cntntUrl);
+      const { ttx } = JSON.parse(new TextDecoder().decode(cntntBuf));
+
+      const seen = new Set();
+      const files = [];
+      for (const match of ttx.matchAll(/<(?:t-img|img)[^>]+src=["']?([^"'\s>]+)["']?[^>]*>/gi)) {
+        const filename = match[1];
+        if (filename && !seen.has(filename)) {
+          seen.add(filename);
+          const wMatch = match[0].match(/orgwidth=["']?(\d+)["']?/i);
+          const hMatch = match[0].match(/orgheight=["']?(\d+)["']?/i);
+          const imgSrc = `${serverBase}sbcGetImg.php?cid=${cid}&src=${encodeURIComponent(filename)}&p=${config.p}&q=0${uParams}`;
+          files.push({
+            pageNo: files.length + 1,
+            filename,
+            width: wMatch ? parseInt(wMatch[1], 10) : 0,
+            height: hMatch ? parseInt(hMatch[1], 10) : 0,
+            src: imgSrc
+          });
+        }
+      }
+
+      return { config, files };
+    },
+
+    getTitle: function(config, cid) {
+      let raw = config.title || "";
+      if (!raw && DOC.title && !/BinB Speed Reader/i.test(DOC.title)) raw = DOC.title;
+      raw = raw.split(/[|｜]/)[0].trim();
+      return resolveCleanFileName(raw, config.subTitle || "", cid);
+    }
+  };
+
   // 10. S-MANGA (s-manga.net - SHUEISHA 集英社)
   const SMangaAdapter = {
     id: "smanga",
@@ -1601,6 +1699,11 @@
         return { name: "Super Hero Comics", color: "#000000", bg: "#ffffff", text: "#000000", top: "43.2px" };
       }
 
+      // C2. COMIC VALKYRIE (comic-valkyrie.com/samplebook/*)
+      if (href.includes('comic-valkyrie.com')) {
+        return { name: "Comic Valkyrie", color: "#dc2626", bg: "#18181b", text: "#f87171", top: "43.2px" };
+      }
+
       // D. KIRAPO (kirapo.jp) - Theme Trắng/Đen Monochrome thống nhất toàn sàn
       if (href.includes('kirapo.jp')) {
         let labelName = "Kirapo";
@@ -1634,6 +1737,7 @@
         if (u.hostname.includes('123hon.com')) return /\/vw\//.test(p);
         if (u.hostname.includes('kirapo.jp')) return /\/pt\//.test(p);
         if (u.hostname.includes('comic-porta.com')) return /\/p_data\//.test(p);
+        if (u.hostname.includes('comic-valkyrie.com')) return /\/samplebook\//.test(p);
         if (u.hostname.includes('televikun-super-hero-comics.com')) {
           const segs = p.split('/').filter(Boolean);
           return segs.length >= 3 && segs[0] === 'rensai';
@@ -1702,7 +1806,7 @@
       let raw = DOC.title || "";
       raw = raw.split(/[|｜]/)[0].trim();
       raw = raw.replace(/^【.*?】\s*/g, '').trim();
-      raw = raw.replace(/[-－–—\s]*(?:きら星ポータル|KIRAPO|コミックポルカ|コミックポルタ|テレびくん).*$/gi, '').trim();
+      raw = raw.replace(/[-－–—\s]*(?:きら星ポータル|KIRAPO|コミックポルカ|コミックポルタ|テレびくん|コミックヴァルキリー|COMIC VALKYRIE).*$/gi, '').trim();
       return resolveCleanFileName(raw, "", cid);
     }
   };
@@ -1794,7 +1898,7 @@
   const ADAPTERS = [
     CmoaAdapter, YanmagaAdapter, GaugauAdapter, BookliveAdapter,
     VoltageAdapter, YomongaAdapter, BricksAdapter, BookhodaiAdapter,
-    EcomiAdapter, SMangaAdapter, HandyComicAdapter, 
+    EcomiAdapter, ShogakukanComicAdapter, SMangaAdapter, HandyComicAdapter, 
     KodanshaWebAdapter, FutabashaAdapter, HayakawaAdapter, PTImgAdapter,
     MangaPlazaAdapter
   ];

@@ -4,7 +4,7 @@
 ![JavaScript](https://img.shields.io/badge/JavaScript-ES6+-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)
 ![License](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)
 
-Bộ công cụ **Tampermonkey Userscripts** hỗ trợ tải ngầm, giải mã ảnh bị xáo trộn và đóng gói file ZIP truyện tranh độ phân giải cao từ **hơn 60+ trang web đọc manga nổi tiếng tại Nhật Bản**.
+Bộ công cụ **Tampermonkey Userscripts** hỗ trợ tải ngầm, giải mã ảnh bị xáo trộn và đóng gói file ZIP truyện tranh độ phân giải cao từ **hơn 150+ trang web đọc manga nổi tiếng tại Nhật Bản**.
 
 ---
 
@@ -24,12 +24,12 @@ Bấm vào link **[Cài đặt]** tương ứng để cài đặt trực tiếp 
 | **Piccoma Downloader**          | Piccoma (`piccoma.com`)                                                                                                                                                                                    |  🟢 Hoạt động  |     [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/PiccomaDownloader.user.js)      |
 | **Coicomi Downloader**           | コイコミ (`coicomi.com`)                                                                                                                                                                                       |  🟢 Hoạt động  |      [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/CoicomiDownloader.user.js)      |
 | **RakutenKobo Downloader**      | 楽天Kobo [books.rakuten.co.jp/e-book](https://books.rakuten.co.jp/e-book/)                                                                                                                                          |  🟢 Hoạt động  |   [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/RakutenKoboDownloader.user.js)    |
-| **ClipStudio Downloader**       | Bao gồm tất cả các bên sử dụng engine CSR (Sugocomic, Fire CROSS, Drecomics, honto, Access BOOKS, Hakusensha e-net!, Com!cFesta, Happyコミック, Comist, Galcomi, いつでも書店, ラクラクコミック, ブッコミ) |  🟢 Hoạt động  |    [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/ClipStudioDownloader.user.js)    |
+| **ClipStudio Downloader**       | Bao gồm tất cả các bên sử dụng engine CSR (Sugocomic, Fire CROSS, Drecomics, honto, Access BOOKS, Hakusensha e-net!, Com!cFesta, Happyコミック, Comist, Galcomi, いつでも書店, ラクラクコミック, ブッコミ, よむるん) |  🟢 Hoạt động  |    [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/ClipStudioDownloader.user.js)    |
 | **Renta Downloader**            | (`renta.papy.co.jp`)                                                                                                                                                                                       |  🟢 Hoạt động  |      [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/RentaDownloader.user.js)       |
 | **Comici+ Downloader**          | Champion Cross, Comic Growl, Young Champion, Young Animal, Rimacomi+, HERO'S Web..._(~30 sites)_                                                                                                           |  🟢 Hoạt động  |     [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/Comici+Downloader.user.js)      |
-| **GigaViewer Downloader**       | ShonenJump+, Sunday Webry, Comic Days, Kurage Bunch, MAGCOMI, Comic Gardo, Comic Zenon..._(20+ sites)_                                                                                                     |  🟢 Hoạt động  |    [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/GigaViewerDownloader.user.js)    |
+| **GigaViewer Downloader**       | ShonenJump+, Sunday Webry, Comic Days, Kurage Bunch, MAGCOMI, Comic Gardo, Comic Zenon..._(25+ sites)_                                                                                                     |  🟢 Hoạt động  |    [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/GigaViewerDownloader.user.js)    |
 | **SpeedBinb Downloader**        | Bao gồm các nền tảng sử dụng SpeedBinb (Booklive, Comic C'moA, Yanmaga, GauGau Monster+, Kirapo, ...)                                                                                                      |  🟢 Hoạt động  |    [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/SpeedBinbDownloader.user.js)     |
-| **Bambi Downloader**            | Bao gồm các bên sử dụng Bambi Engine (MagaPoke, Ciao Plus, K MANGA)                                                                                                                                        |  🟢 Hoạt động  |      [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/BambiDownloader.user.js)       |
+| **Bambi Downloader**            | Bao gồm các bên sử dụng Bambi Engine (MagaPoke, Ciao Plus)                                                                                                                                                 |  🟢 Hoạt động  |      [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/BambiDownloader.user.js)       |
 | **Square Enix Downloader**      | Bao gồm các bên thuộc Square Enix (Gangan Online, Manga Up, Shounen Gangan, GFantasy, Gangan Joker, Young Gangan, Big Gangan, ...)                                                                         |  🟢 Hoạt động  |    [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/SquareEnixDownloader.user.js)    |
 | **U-NEXT Downloader**      | U-NEXT (`video.unext.jp`)                                                                                                                                          |  🟢 Hoạt động  |   [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/UNextDownloader.user.js)    |
 | **Corona EX Downloader**        | Corona EX (`to-corona-ex.com`)                                                                                                                                                                             |  🟢 Hoạt động  |     [Cài đặt](https://raw.githubusercontent.com/minh282906/tampermonkey-manga-tools/main/scripts/CoronaExDownloader.user.js)     |
@@ -168,7 +168,7 @@ Bấm vào link **[Cài đặt]** tương ứng để cài đặt trực tiếp 
 </details>
 
 <details>
-<summary><b>Click để xem chi tiết 20+ trang Nền tảng GigaViewer</b></summary>
+<summary><b>Click để xem chi tiết 25+ trang Nền tảng GigaViewer</b></summary>
 
 - Shonen Jump+ (`shonenjumpplus.com`)
 - Tonari no Young Jump (`tonarinoyj.jp`)
@@ -194,6 +194,7 @@ Bấm vào link **[Cài đặt]** tương ứng để cài đặt trực tiếp 
 - 月マガ基地 (`getsumagakichi.com`)
 - Biblio Sirius (`bibliosirius.com`)
 - Comic Bunch Kai (`comicbunch-kai.com`)
+- モーニング (`morning.kodansha.co.jp` — `/embed`)
 
 </details>
 
@@ -221,7 +222,6 @@ Bấm vào link **[Cài đặt]** tương ứng để cài đặt trực tiếp 
 - Kodansha (`kodansha.co.jp/comic`)
 - Futabasha (`futabasha.co.jp`)
 - Hayakawa (`hayakawa-online.co.jp`)
-- MangaPlaza (`mangaplaza.com`)
 
 </details>
 
@@ -229,7 +229,6 @@ Bấm vào link **[Cài đặt]** tương ứng để cài đặt trực tiếp 
 <summary><b>Click để xem chi tiết các bên sử dụng engine Bambi</b></summary>
 
 - MagaPoke (`pocket.shonenmagazine.com`)
-- K MANGA (`kmanga.kodansha.com`)
 - Ciao Plus (`ciao.shogakukan.co.jp`)
 
 </details>
@@ -244,7 +243,6 @@ Bấm vào link **[Cài đặt]** tương ứng để cài đặt trực tiếp 
 - ガンガンJOKER (`magazine.jp.square-enix.com/joker/`)
 - ヤングガンガン (`magazine.jp.square-enix.com/yg/`)
 - 月刊ビッグガンガン (`magazine.jp.square-enix.com/biggangan/`)
-- MANGA UP! (`global.manga-up.com`)
 
 </details>
 
